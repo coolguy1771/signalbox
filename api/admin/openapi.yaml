@@ -1,0 +1,6836 @@
+openapi: 3.2.0
+$self: https://specs.platform-admin.example.com/openapi.yaml
+info:
+  title: 'Provider-neutral platform API: administration'
+  version: 1.0.0-alpha.1
+  description: Milestone 1 administration for tenant administrators, application administrators and installation
+    operators. x-authority shows whether a token needs one tenant (TENANT) or installation authority with no tenant
+    (INSTALLATION). EITHER accepts both.
+  x-api-id: 5f1c1f0a-7f0e-4a55-9a53-0b6f0d1c1a02
+  x-audience: company-internal
+  license:
+    name: Apache-2.0 (proposed)
+    identifier: Apache-2.0
+  contact:
+    name: Platform API maintainers
+    url: https://platform-api.example.com/maintainers
+servers:
+- url: https://platform-admin.example.com
+tags:
+- name: Access
+  summary: Access
+  description: Roles, assignments, guardrails and ceilings
+  kind: nav
+- name: Providers
+  summary: Providers
+  description: Adapters, instances, scope claims and overrides
+  kind: nav
+- name: Routing
+  summary: Routing
+  description: Bindings, constraints and diagnostics
+  kind: nav
+- name: Catalog
+  summary: Catalog
+  description: Teams, applications, components and environments
+  kind: nav
+- name: Resources
+  summary: Resources
+  description: Discovered resources, mappings and restrictions
+  kind: nav
+- name: Operations
+  summary: Operations
+  description: Commands and their outcomes
+  kind: nav
+- name: Audit
+  summary: Audit
+  description: Audit records
+  kind: nav
+paths:
+  /permissions:
+    get:
+      operationId: listPermissions
+      tags:
+      - Access
+      summary: List published permissions
+      x-required-permission: access.permissions.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: domain
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermissionList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /roles:
+    get:
+      operationId: listRoles
+      tags:
+      - Access
+      summary: List roles
+      x-required-permission: access.roles.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: application_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createRole
+      tags:
+      - Access
+      summary: Create a role
+      description: 'System roles are read-only. An application administrator must set application_id.
+
+
+        Problem codes: ABOVE_CEILING, PERMISSION_UNKNOWN, ROLE_IN_USE.'
+      x-required-permission: access.roles.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleCreate'
+            examples:
+              default:
+                value:
+                  display_name: Run starter
+                  permissions:
+                  - ci.pipelines.read
+                  - ci.pipeline-runs.read
+                  - ci.pipeline-runs.create
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /roles/{role_id}:
+    get:
+      operationId: getRole
+      tags:
+      - Access
+      summary: Get a role
+      x-required-permission: access.roles.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: role_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateRole
+      tags:
+      - Access
+      summary: Update a role
+      x-required-permission: access.roles.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: role_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/RolePatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteRole
+      tags:
+      - Access
+      summary: Delete a role
+      x-required-permission: access.roles.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: role_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /role-assignments:
+    get:
+      operationId: listRoleAssignments
+      tags:
+      - Access
+      summary: List role assignments
+      x-required-permission: access.role-assignments.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: assignee_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: role_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: application_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createRoleAssignment
+      tags:
+      - Access
+      summary: Create a role assignment
+      description: 'Problem codes: ABOVE_CEILING, SELF_GRANT, ATTRIBUTE_NOT_PROTECTED, SEPARATION_OF_DUTIES.'
+      x-required-permission: access.role-assignments.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentCreate'
+            examples:
+              default:
+                value:
+                  assignee:
+                    type: GROUP
+                    id: grp_contractors
+                  role_id: role_run_starter
+                  scope:
+                    type: APPLICATION
+                    application_id: app_billing
+                  conditions:
+                    all:
+                    - attribute: resource.owner_team_id
+                      operator: IN
+                      value_from: subject.team_ids
+                    - attribute: environment.classification
+                      operator: NOT_EQUALS
+                      value: PRODUCTION
+                  expires_at: '2027-03-31T23:59:59Z'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignment'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /role-assignments/{role_assignment_id}:
+    get:
+      operationId: getRoleAssignment
+      tags:
+      - Access
+      summary: Get a role assignment
+      x-required-permission: access.role-assignments.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: role_assignment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignment'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateRoleAssignment
+      tags:
+      - Access
+      summary: Update a role assignment
+      x-required-permission: access.role-assignments.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: role_assignment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignment'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteRoleAssignment
+      tags:
+      - Access
+      summary: Delete a role assignment
+      x-required-permission: access.role-assignments.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: role_assignment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /guardrails:
+    get:
+      operationId: listGuardrails
+      tags:
+      - Access
+      summary: List guardrails
+      x-required-permission: access.guardrails.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuardrailList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createGuardrail
+      tags:
+      - Access
+      summary: Create a guardrail
+      description: Deny always wins. The authority comes from the token.
+      x-required-permission: access.guardrails.manage
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuardrailCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Guardrail'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /guardrails/{guardrail_id}:
+    get:
+      operationId: getGuardrail
+      tags:
+      - Access
+      summary: Get a guardrail
+      x-required-permission: access.guardrails.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: guardrail_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Guardrail'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateGuardrail
+      tags:
+      - Access
+      summary: Update a guardrail
+      x-required-permission: access.guardrails.manage
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: guardrail_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/GuardrailPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Guardrail'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteGuardrail
+      tags:
+      - Access
+      summary: Delete a guardrail
+      x-required-permission: access.guardrails.manage
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: guardrail_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /delegation-ceilings/{application_id}:
+    get:
+      operationId: getDelegationCeiling
+      tags:
+      - Access
+      summary: Get what an application's administrators can hand out
+      x-required-permission: access.delegation-ceilings.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: application_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationCeiling'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    put:
+      operationId: putDelegationCeiling
+      tags:
+      - Access
+      summary: Set application administrators and their ceiling
+      description: Every application starts with an empty ceiling, so a revision always exists. Reducing it suspends
+        assignments above the new limit at once.
+      x-required-permission: access.delegation-ceilings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: application_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationCeilingPut'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationCeiling'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /access-evaluations:
+    post:
+      operationId: evaluateAccess
+      tags:
+      - Access
+      summary: Explain or simulate an access decision
+      x-required-permission: access.evaluations.create
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccessEvaluationRequest'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessEvaluation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /provider-implementations:
+    get:
+      operationId: listProviderImplementations
+      tags:
+      - Providers
+      summary: List approved adapters
+      x-required-permission: providers.implementations.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderImplementationList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: approveProviderImplementation
+      tags:
+      - Providers
+      summary: Approve an adapter package
+      x-required-permission: providers.implementations.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderImplementationCreate'
+            examples:
+              default:
+                value:
+                  package_digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                  manifest:
+                    implementation_id: jenkins
+                    version: 0.3.0
+                    contracts:
+                    - domain: ci
+                      range: '>=1.0 <2.0'
+                    native_scope_kind: JENKINS_FOLDER
+                    discovery_modes:
+                    - SWEEP
+                    - WEBHOOK_HINT
+                    capabilities:
+                    - id: ci.pipeline-runs.create
+                      identity_modes:
+                      - USER_ENROLLED_TOKEN
+                      - SERVICE
+                      write_guarantee: CORRELATION_LOOKUP
+                      revision_guarantee: VERIFIED
+                      access_confirmation: SUPPORTED
+                      cancel_supported: true
+                      required_provider_permissions:
+                      - Job/Build
+                      - Job/Read
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderImplementation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /provider-implementations/{provider_implementation_id}:
+    get:
+      operationId: getProviderImplementation
+      tags:
+      - Providers
+      summary: Get an approved adapter
+      x-required-permission: providers.implementations.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: provider_implementation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderImplementation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /provider-instances:
+    get:
+      operationId: listProviderInstances
+      tags:
+      - Providers
+      summary: List provider instances
+      x-required-permission: providers.instances.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderInstanceList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createProviderInstance
+      tags:
+      - Providers
+      summary: Create a provider instance
+      description: 'A new instance starts read-only discovery and has no bindings.
+
+
+        Problem codes: METHOD_NOT_SUPPORTED, CAPABILITY_NOT_IN_MANIFEST, HOST_NOT_ALLOWED.'
+      x-required-permission: providers.instances.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderInstanceCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderInstance'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /provider-instances/{provider_instance_id}:
+    get:
+      operationId: getProviderInstance
+      tags:
+      - Providers
+      summary: Get a provider instance
+      x-required-permission: providers.instances.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: provider_instance_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderInstance'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateProviderInstance
+      tags:
+      - Providers
+      summary: Update a provider instance
+      x-required-permission: providers.instances.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: provider_instance_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ProviderInstancePatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderInstance'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /scope-claims:
+    get:
+      operationId: listScopeClaims
+      tags:
+      - Providers
+      summary: List scope claims
+      x-required-permission: providers.scope-claims.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: tenant_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopeClaimList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createScopeClaim
+      tags:
+      - Providers
+      summary: Create a scope claim
+      description: 'Problem codes: SCOPE_OVERLAP.'
+      x-required-permission: providers.scope-claims.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopeClaimCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopeClaim'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /scope-claims/{scope_claim_id}:
+    get:
+      operationId: getScopeClaim
+      tags:
+      - Providers
+      summary: Get a scope claim
+      x-required-permission: providers.scope-claims.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: scope_claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopeClaim'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteScopeClaim
+      tags:
+      - Providers
+      summary: Delete a scope claim
+      x-required-permission: providers.scope-claims.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: scope_claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateScopeClaim
+      tags:
+      - Providers
+      summary: Allow or refuse detail check overrides
+      x-required-permission: providers.scope-claims.set-override
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: scope_claim_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ScopeClaimPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScopeClaim'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /detail-check-overrides:
+    get:
+      operationId: listDetailCheckOverrides
+      tags:
+      - Providers
+      summary: List detail check overrides
+      x-required-permission: providers.detail-check-overrides.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailCheckOverrideList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createDetailCheckOverride
+      tags:
+      - Providers
+      summary: Create a detail check override
+      description: 'Allowed only when the adapter declares that access confirmation is unsupported.
+
+
+        Problem codes: CONFIRMATION_SUPPORTED.'
+      x-required-permission: providers.detail-check-overrides.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetailCheckOverrideCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailCheckOverride'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /detail-check-overrides/{detail_check_override_id}:
+    get:
+      operationId: getDetailCheckOverride
+      tags:
+      - Providers
+      summary: Get a detail check override
+      x-required-permission: providers.detail-check-overrides.read
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: detail_check_override_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailCheckOverride'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateDetailCheckOverride
+      tags:
+      - Providers
+      summary: Update a detail check override
+      x-required-permission: providers.detail-check-overrides.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: detail_check_override_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/DetailCheckOverridePatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailCheckOverride'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteDetailCheckOverride
+      tags:
+      - Providers
+      summary: Delete a detail check override
+      x-required-permission: providers.detail-check-overrides.manage
+      x-authority: INSTALLATION
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: detail_check_override_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /provider-bindings:
+    get:
+      operationId: listProviderBindings
+      tags:
+      - Routing
+      summary: List bindings
+      x-required-permission: routing.bindings.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: capability
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderBindingList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createProviderBinding
+      tags:
+      - Routing
+      summary: Create a binding
+      description: 'Problem codes: AMBIGUOUS_BINDING, CAPABILITY_UNSUPPORTED, INSTANCE_NOT_AVAILABLE_TO_TENANT.'
+      x-required-permission: routing.bindings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderBindingCreate'
+            examples:
+              default:
+                value:
+                  capability: ci.pipelines.create
+                  scope:
+                    class: COMPONENT_ENVIRONMENT
+                    component_id: comp_billing
+                    environment_id: env_prod
+                  instance_id: inst_jenkins_west
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderBinding'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /provider-bindings/{provider_binding_id}:
+    get:
+      operationId: getProviderBinding
+      tags:
+      - Routing
+      summary: Get a binding
+      x-required-permission: routing.bindings.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: provider_binding_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderBinding'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateProviderBinding
+      tags:
+      - Routing
+      summary: Update a binding
+      x-required-permission: routing.bindings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: provider_binding_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ProviderBindingPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderBinding'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteProviderBinding
+      tags:
+      - Routing
+      summary: Delete a binding
+      x-required-permission: routing.bindings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: provider_binding_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /placement-constraints:
+    get:
+      operationId: listPlacementConstraints
+      tags:
+      - Routing
+      summary: List placement constraints
+      x-required-permission: routing.placement-constraints.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementConstraintList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createPlacementConstraint
+      tags:
+      - Routing
+      summary: Create a placement constraint
+      x-required-permission: routing.placement-constraints.manage
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementConstraintCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementConstraint'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /placement-constraints/{placement_constraint_id}:
+    get:
+      operationId: getPlacementConstraint
+      tags:
+      - Routing
+      summary: Get a placement constraint
+      x-required-permission: routing.placement-constraints.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: placement_constraint_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementConstraint'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updatePlacementConstraint
+      tags:
+      - Routing
+      summary: Update a placement constraint
+      x-required-permission: routing.placement-constraints.manage
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: placement_constraint_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/PlacementConstraintPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementConstraint'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deletePlacementConstraint
+      tags:
+      - Routing
+      summary: Delete a placement constraint
+      x-required-permission: routing.placement-constraints.manage
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: placement_constraint_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /routing-evaluations:
+    post:
+      operationId: createRoutingEvaluation
+      tags:
+      - Routing
+      summary: Explain where work would be placed
+      x-required-permission: routing.evaluations.create
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoutingEvaluationRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingEvaluation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /routing-evaluations/{routing_evaluation_id}:
+    get:
+      operationId: getRoutingEvaluation
+      tags:
+      - Routing
+      summary: Get a routing evaluation
+      x-required-permission: routing.evaluations.create
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: routing_evaluation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingEvaluation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /catalog-sources:
+    get:
+      operationId: listCatalogSources
+      tags:
+      - Catalog
+      summary: List catalog sources
+      x-required-permission: catalog.sources.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSourceList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createCatalogSource
+      tags:
+      - Catalog
+      summary: Create a catalog source
+      description: 'Problem codes: ACTIVE_SOURCE_EXISTS.'
+      x-required-permission: catalog.sources.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogSourceCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSource'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /catalog-sources/{catalog_source_id}:
+    get:
+      operationId: getCatalogSource
+      tags:
+      - Catalog
+      summary: Get a catalog source
+      x-required-permission: catalog.sources.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: catalog_source_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSource'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateCatalogSource
+      tags:
+      - Catalog
+      summary: Update a catalog source
+      x-required-permission: catalog.sources.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: catalog_source_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/CatalogSourcePatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSource'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteCatalogSource
+      tags:
+      - Catalog
+      summary: Delete a catalog source
+      x-required-permission: catalog.sources.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: catalog_source_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /catalog-snapshots:
+    post:
+      operationId: createCatalogSnapshot
+      tags:
+      - Catalog
+      summary: Publish a complete catalog snapshot
+      description: 'Problem codes: STALE_SOURCE_REVISION, DIGEST_MISMATCH, SOURCE_NOT_ACTIVE.'
+      x-required-permission: catalog.snapshots.publish
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogSnapshotCreate'
+            examples:
+              default:
+                value:
+                  source_id: csrc_files
+                  source_revision: '42'
+                  previous_source_revision: '41'
+                  content_digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                  teams:
+                  - external_key: team:payments
+                    display_name: Payments
+                    membership_source: IDENTITY_PROVIDER
+                    identity_provider_group_id: grp_payments
+                  applications:
+                  - external_key: app:billing
+                    display_name: Billing
+                  components:
+                  - external_key: comp:billing-api
+                    display_name: Billing API
+                    application_key: app:billing
+                    owner_team_key: team:payments
+                    lifecycle: PRODUCTION
+                  environments:
+                  - external_key: env:prod
+                    display_name: Production
+                    region: us-east
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSnapshot'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /catalog-snapshots/{catalog_snapshot_id}:
+    get:
+      operationId: getCatalogSnapshot
+      tags:
+      - Catalog
+      summary: Get a snapshot and its validation result
+      x-required-permission: catalog.snapshots.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: catalog_snapshot_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSnapshot'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /protected-changes:
+    get:
+      operationId: listProtectedChanges
+      tags:
+      - Catalog
+      summary: List changes waiting for a decision
+      x-required-permission: catalog.protected-changes.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+          - STALE
+          - EXPIRED
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectedChangeList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /protected-changes/{protected_change_id}:
+    get:
+      operationId: getProtectedChange
+      tags:
+      - Catalog
+      summary: Get a protected change
+      x-required-permission: catalog.protected-changes.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: protected_change_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectedChange'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /protected-changes/{protected_change_id}/decisions:
+    post:
+      operationId: decideProtectedChange
+      tags:
+      - Catalog
+      summary: Approve or reject a protected change
+      description: 'The approver needs authority over every permission in access_added.
+
+
+        Problem codes: CHANGE_STALE, ABOVE_CEILING, SELF_GRANT.'
+      x-required-permission: catalog.protected-changes.decide
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: protected_change_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProtectedChangeDecisionCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectedChangeDecision'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /environments/{environment_id}:
+    get:
+      operationId: getEnvironmentForAdministration
+      tags:
+      - Catalog
+      summary: Get an environment
+      x-required-permission: catalog.environments.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: classifyEnvironment
+      tags:
+      - Catalog
+      summary: Classify an environment
+      x-required-permission: catalog.environments.classify
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: environment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/EnvironmentPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Environment'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /teams/{team_id}:
+    get:
+      operationId: getTeamForAdministration
+      tags:
+      - Catalog
+      summary: Get a team
+      x-required-permission: catalog.teams.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: team_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: requestTeamSourceChange
+      tags:
+      - Catalog
+      summary: Request a new membership source
+      description: Creates a protected change that shows access differences. The team does not change until it is
+        approved.
+      x-required-permission: catalog.teams.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: team_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/TeamPatch'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProtectedChange'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /discovered-resources:
+    get:
+      operationId: listDiscoveredResources
+      tags:
+      - Resources
+      summary: List discovered native resources
+      x-required-permission: resources.discovered.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: mapping_status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - UNASSIGNED
+          - AMBIGUOUS
+          - MAPPED
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveredResourceList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /resource-mappings:
+    get:
+      operationId: listResourceMappings
+      tags:
+      - Resources
+      summary: List resource mappings
+      x-required-permission: resources.mappings.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: component_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceMappingList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createResourceMapping
+      tags:
+      - Resources
+      summary: Create a resource mapping
+      description: 'Problem codes: SCOPE_NOT_CLAIMED.'
+      x-required-permission: resources.mappings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceMappingCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceMapping'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /resource-mappings/{resource_mapping_id}:
+    get:
+      operationId: getResourceMapping
+      tags:
+      - Resources
+      summary: Get a resource mapping
+      x-required-permission: resources.mappings.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: resource_mapping_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceMapping'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateResourceMapping
+      tags:
+      - Resources
+      summary: Update a resource mapping
+      x-required-permission: resources.mappings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: resource_mapping_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ResourceMappingPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceMapping'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteResourceMapping
+      tags:
+      - Resources
+      summary: Delete a resource mapping
+      x-required-permission: resources.mappings.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: resource_mapping_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /resource-restrictions:
+    get:
+      operationId: listResourceRestrictions
+      tags:
+      - Resources
+      summary: List resource restrictions
+      x-required-permission: resources.restrictions.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRestrictionList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createResourceRestriction
+      tags:
+      - Resources
+      summary: Create a resource restriction
+      x-required-permission: resources.restrictions.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceRestrictionCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRestriction'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /resource-restrictions/{resource_restriction_id}:
+    get:
+      operationId: getResourceRestriction
+      tags:
+      - Resources
+      summary: Get a resource restriction
+      x-required-permission: resources.restrictions.read
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: resource_restriction_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRestriction'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateResourceRestriction
+      tags:
+      - Resources
+      summary: Update a resource restriction
+      x-required-permission: resources.restrictions.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: resource_restriction_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/ResourceRestrictionPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceRestriction'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: deleteResourceRestriction
+      tags:
+      - Resources
+      summary: Delete a resource restriction
+      x-required-permission: resources.restrictions.manage
+      x-authority: TENANT
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: resource_restriction_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /operations/{operation_id}/resolutions:
+    post:
+      operationId: resolveOperation
+      tags:
+      - Operations
+      summary: Resolve an unknown provider outcome
+      description: 'Valid only in NEEDS_OPERATOR. Requeueing after a wrong conclusion can run the command twice.
+
+
+        Problem codes: OPERATION_NOT_WAITING.'
+      x-required-permission: platform.operations.resolve
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationResolutionCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationResolution'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /audit-records:
+    get:
+      operationId: listAuditRecords
+      tags:
+      - Audit
+      summary: Read audit records
+      x-required-permission: audit.records.read
+      x-authority: EITHER
+      security:
+      - user_token:
+        - platform.admin
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: actor_principal_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: subject_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: time_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      - name: time_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditRecordList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+components:
+  securitySchemes:
+    user_token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token naming the subject and either exactly one tenant or installation authority. Never both.
+  parameters:
+    FlowId:
+      name: X-Flow-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+      description: Propagated through operations and events.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+      description: Scoped to tenant, principal and operation. Reuse it for every retry of the same request.
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+      description: ETag of the revision being changed.
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        maxLength: 2048
+      description: Opaque. Bound to filters, sort, tenant and access context.
+  headers:
+    RequestId:
+      description: Unique per attempt.
+      schema:
+        type: string
+    ETag:
+      description: Current revision.
+      schema:
+        type: string
+    Location:
+      description: Absolute URL of the created resource.
+      schema:
+        type: string
+        format: uri
+  responses:
+    Problem400:
+      description: Malformed request or missing Idempotency-Key
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem401:
+      description: Missing or invalid token
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem403:
+      description: Denied. Codes include PERMISSION_DENIED, DELEGATION_REQUIRED and IDENTITY_MODE_NOT_ALLOWED
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem404:
+      description: Absent, or hidden from this caller
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem409:
+      description: Conflict with current state
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem412:
+      description: If-Match does not match the current revision
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem422:
+      description: Valid syntax that cannot be fulfilled
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem428:
+      description: If-Match is required
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem429:
+      description: Throttled
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem503:
+      description: Temporarily unavailable
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    AccessEvaluation:
+      type: object
+      required:
+      - decision
+      - deciding_layer
+      - assignment_ids
+      - guardrail_ids
+      - missing_attributes
+      - policy_revision
+      - evaluated_at
+      properties:
+        decision:
+          type: string
+          x-extensible-enum:
+          - ALLOW
+          - DENY
+        deciding_layer:
+          type: string
+          x-extensible-enum:
+          - ROLE_ASSIGNMENT
+          - CONDITION
+          - GUARDRAIL
+          - PROVIDER
+          - DEFAULT_DENY
+        assignment_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the assignment.
+          maxItems: 1000
+        guardrail_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the guardrail.
+          maxItems: 1000
+        missing_attributes:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 1000
+        policy_revision:
+          type: string
+          maxLength: 1024
+        evaluated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    AccessEvaluationRequest:
+      type: object
+      required:
+      - principal_id
+      - permission
+      - target
+      properties:
+        principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        permission:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        target:
+          type: object
+          required:
+          - kind
+          - id
+          properties:
+            kind:
+              type: string
+              maxLength: 1024
+            id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the target.
+            environment_id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the environment.
+          additionalProperties: false
+        proposed_assignment:
+          $ref: '#/components/schemas/RoleAssignmentCreate'
+          description: Test a change without applying it.
+      additionalProperties: false
+    Assignee:
+      type: object
+      required:
+      - type
+      - id
+      properties:
+        type:
+          type: string
+          enum:
+          - PRINCIPAL
+          - GROUP
+          - TEAM
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the assignee.
+      additionalProperties: false
+    AssignmentScope:
+      type: object
+      required:
+      - type
+      properties:
+        type:
+          type: string
+          enum:
+          - TENANT
+          - APPLICATION
+          - COMPONENT
+          - ENVIRONMENT
+          - COMPONENT_ENVIRONMENT
+        application_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the application.
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+      additionalProperties: false
+      oneOf:
+      - properties:
+          type:
+            const: TENANT
+          application_id: false
+          component_id: false
+          environment_id: false
+      - properties:
+          type:
+            const: APPLICATION
+          component_id: false
+          environment_id: false
+        required:
+        - application_id
+      - properties:
+          type:
+            const: COMPONENT
+          application_id: false
+          environment_id: false
+        required:
+        - component_id
+      - properties:
+          type:
+            const: ENVIRONMENT
+          application_id: false
+          component_id: false
+        required:
+        - environment_id
+      - properties:
+          type:
+            const: COMPONENT_ENVIRONMENT
+          application_id: false
+        required:
+        - component_id
+        - environment_id
+    AuditRecord:
+      type: object
+      required:
+      - id
+      - time
+      - actor_principal_id
+      - action
+      - subject
+      - result
+      - policy_revision
+      - request_id
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the audit record.
+        time:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        actor_principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        client_id:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+          description: Acting client, such as the portal.
+        tenant_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the tenant.
+        action:
+          type: string
+          maxLength: 1024
+        subject:
+          type: object
+          required:
+          - kind
+          - id
+          properties:
+            kind:
+              type: string
+              maxLength: 1024
+            id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the subject.
+        result:
+          type: string
+          x-extensible-enum:
+          - ALLOWED
+          - DENIED
+        policy_revision:
+          type: string
+          maxLength: 1024
+        request_id:
+          type: string
+          maxLength: 1024
+    AuditRecordList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditRecord'
+          maxItems: 100
+    BindingScope:
+      type: object
+      required:
+      - class
+      properties:
+        class:
+          type: string
+          enum:
+          - TARGET
+          - COMPONENT_ENVIRONMENT
+          - COMPONENT
+          - ENVIRONMENT_REGION
+          - ENVIRONMENT
+          - TENANT_DEFAULT
+        target_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the target.
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        region:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+      oneOf:
+      - properties:
+          class:
+            const: TARGET
+          component_id: false
+          environment_id: false
+          region: false
+        required:
+        - target_id
+      - properties:
+          class:
+            const: COMPONENT_ENVIRONMENT
+          target_id: false
+          region: false
+        required:
+        - component_id
+        - environment_id
+      - properties:
+          class:
+            const: COMPONENT
+          target_id: false
+          environment_id: false
+          region: false
+        required:
+        - component_id
+      - properties:
+          class:
+            const: ENVIRONMENT_REGION
+          target_id: false
+          component_id: false
+        required:
+        - environment_id
+        - region
+      - properties:
+          class:
+            const: ENVIRONMENT
+          target_id: false
+          component_id: false
+          region: false
+        required:
+        - environment_id
+      - properties:
+          class:
+            const: TENANT_DEFAULT
+          target_id: false
+          component_id: false
+          environment_id: false
+          region: false
+    CatalogSnapshot:
+      type: object
+      required:
+      - id
+      - object
+      - source_id
+      - source_revision
+      - status
+      - counts
+      - rejections
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the snapshot.
+        object:
+          type: string
+          const: CATALOG_SNAPSHOT
+        source_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the catalog source.
+        source_revision:
+          type: string
+          maxLength: 1024
+        status:
+          type: string
+          x-extensible-enum:
+          - VALIDATING
+          - ACTIVE
+          - ACTIVE_WITH_HOLDS
+          - HELD
+          - REJECTED
+          - SUPERSEDED
+        counts:
+          type: object
+          required:
+          - added
+          - changed
+          - removed
+          - held
+          - rejected
+          properties:
+            added:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 2147483647
+            changed:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 2147483647
+            removed:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 2147483647
+            held:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 2147483647
+            rejected:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 2147483647
+        rejections:
+          type: array
+          items:
+            type: object
+            required:
+            - pointer
+            - code
+            properties:
+              pointer:
+                type: string
+                maxLength: 1024
+              code:
+                type: string
+                maxLength: 1024
+          maxItems: 1000
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    CatalogSnapshotCreate:
+      type: object
+      required:
+      - source_id
+      - source_revision
+      - content_digest
+      - teams
+      - applications
+      - components
+      - environments
+      properties:
+        source_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the catalog source.
+        source_revision:
+          type: string
+          maxLength: 1024
+        previous_source_revision:
+          type: string
+          maxLength: 1024
+          description: Rejects a stale publisher.
+        content_digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        teams:
+          type: array
+          items:
+            type: object
+            required:
+            - external_key
+            - display_name
+            - membership_source
+            properties:
+              external_key:
+                type: string
+                maxLength: 1024
+              display_name:
+                type: string
+                maxLength: 1024
+              membership_source:
+                type: string
+                enum:
+                - IDENTITY_PROVIDER
+                - CATALOG
+              identity_provider_group_id:
+                type: string
+                maxLength: 1024
+              member_principal_ids:
+                type: array
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  description: Opaque ID of the principal.
+                maxItems: 1000
+            additionalProperties: false
+          maxItems: 5000
+        applications:
+          type: array
+          items:
+            type: object
+            required:
+            - external_key
+            - display_name
+            properties:
+              external_key:
+                type: string
+                maxLength: 1024
+              display_name:
+                type: string
+                maxLength: 1024
+              description:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          maxItems: 5000
+        components:
+          type: array
+          items:
+            type: object
+            required:
+            - external_key
+            - display_name
+            - application_key
+            - owner_team_key
+            - lifecycle
+            properties:
+              external_key:
+                type: string
+                maxLength: 1024
+              display_name:
+                type: string
+                maxLength: 1024
+              description:
+                type: string
+                maxLength: 1024
+              application_key:
+                type: string
+                maxLength: 1024
+              owner_team_key:
+                type: string
+                maxLength: 1024
+              lifecycle:
+                type: string
+                enum:
+                - EXPERIMENTAL
+                - PRODUCTION
+                - DEPRECATED
+              repository_native_ids:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - instance_id
+                  - native_id
+                  properties:
+                    instance_id:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                      description: Opaque ID of the provider instance.
+                    native_id:
+                      type: string
+                      maxLength: 1024
+                  additionalProperties: false
+                maxItems: 50
+            additionalProperties: false
+          maxItems: 20000
+        environments:
+          type: array
+          items:
+            type: object
+            required:
+            - external_key
+            - display_name
+            properties:
+              external_key:
+                type: string
+                maxLength: 1024
+              display_name:
+                type: string
+                maxLength: 1024
+              region:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          maxItems: 1000
+      additionalProperties: false
+      description: A complete set for one source. It has no classification field, so a portal cannot change it.
+    CatalogSource:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - publisher_principal_id
+      - active
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the catalog source.
+        object:
+          type: string
+          const: CATALOG_SOURCE
+        display_name:
+          type: string
+          maxLength: 1024
+        publisher_principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the service principal.
+        active:
+          type: boolean
+        removal_hold_percent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 10
+          description: Hold a snapshot that removes more than this share of components.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    CatalogSourceCreate:
+      type: object
+      required:
+      - display_name
+      - publisher_principal_id
+      - active
+      properties:
+        display_name:
+          type: string
+          maxLength: 1024
+        publisher_principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the service principal.
+        active:
+          type: boolean
+        removal_hold_percent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 10
+          description: Hold a snapshot that removes more than this share of components.
+      additionalProperties: false
+    CatalogSourceList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogSource'
+          maxItems: 100
+    CatalogSourcePatch:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 1024
+        publisher_principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the service principal.
+        active:
+          type: boolean
+        removal_hold_percent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 10
+          description: Hold a snapshot that removes more than this share of components.
+      additionalProperties: false
+      minProperties: 1
+    Condition:
+      oneOf:
+      - $ref: '#/components/schemas/ConditionGroup'
+      - $ref: '#/components/schemas/ConditionTest'
+      description: Conditions only narrow an assignment. A missing attribute never matches, including with NOT_EQUALS.
+    ConditionGroup:
+      type: object
+      properties:
+        all:
+          type: array
+          items:
+            $ref: '#/components/schemas/Condition'
+          maxItems: 20
+        any:
+          type: array
+          items:
+            $ref: '#/components/schemas/Condition'
+          maxItems: 20
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+    ConditionTest:
+      type: object
+      required:
+      - attribute
+      - operator
+      properties:
+        attribute:
+          type: string
+          maxLength: 1024
+          description: Server-derived attribute.
+          pattern: ^(subject|resource|environment|action|context)\.[a-z_]+$
+        operator:
+          type: string
+          enum:
+          - EQUALS
+          - NOT_EQUALS
+          - IN
+          - NOT_IN
+          - LESS_THAN
+          - GREATER_THAN
+          - BEFORE
+          - AFTER
+        value:
+          type:
+          - string
+          - number
+          - boolean
+        values:
+          type: array
+          items:
+            type:
+            - string
+            - number
+            - boolean
+          maxItems: 100
+        value_from:
+          type: string
+          maxLength: 1024
+          description: Another trusted attribute.
+          pattern: ^(subject|resource|environment|action|context)\.[a-z_]+$
+      additionalProperties: false
+      oneOf:
+      - properties:
+          value: true
+        required:
+        - value
+      - properties:
+          values: true
+        required:
+        - values
+      - properties:
+          value_from: true
+        required:
+        - value_from
+    DelegationCeiling:
+      type: object
+      required:
+      - application_id
+      - permissions
+      - administrator_principal_ids
+      - revision
+      properties:
+        application_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the application.
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 1000
+        administrator_principal_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the principal.
+          maxItems: 1000
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    DelegationCeilingPut:
+      type: object
+      required:
+      - permissions
+      - administrator_principal_ids
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          uniqueItems: true
+        administrator_principal_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the principal.
+          maxItems: 100
+      additionalProperties: false
+    DetailCheckOverride:
+      type: object
+      required:
+      - id
+      - object
+      - instance_id
+      - capability
+      - reason
+      - expires_at
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the override.
+        object:
+          type: string
+          const: DETAIL_CHECK_OVERRIDE
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        reason:
+          type: string
+          maxLength: 1024
+          minLength: 1
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    DetailCheckOverrideCreate:
+      type: object
+      required:
+      - instance_id
+      - capability
+      - reason
+      - expires_at
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        reason:
+          type: string
+          maxLength: 1024
+          minLength: 1
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      additionalProperties: false
+    DetailCheckOverrideList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetailCheckOverride'
+          maxItems: 100
+    DetailCheckOverridePatch:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1024
+          minLength: 1
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      additionalProperties: false
+      minProperties: 1
+    DiscoveredResource:
+      type: object
+      required:
+      - kind
+      - id
+      - display_name
+      - source
+      - mapping_status
+      properties:
+        kind:
+          type: string
+          x-extensible-enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        display_name:
+          type: string
+          maxLength: 1024
+        source:
+          $ref: '#/components/schemas/NativeSource'
+        mapping_status:
+          type: string
+          x-extensible-enum:
+          - UNASSIGNED
+          - AMBIGUOUS
+          - MAPPED
+    DiscoveredResourceList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscoveredResource'
+          maxItems: 100
+    Environment:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - classification
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        object:
+          type: string
+          const: ENVIRONMENT
+        display_name:
+          type: string
+          maxLength: 1024
+        region:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        classification:
+          type: string
+          x-extensible-enum:
+          - UNCLASSIFIED
+          - NON_PRODUCTION
+          - PRODUCTION
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    EnvironmentPatch:
+      type: object
+      required:
+      - classification
+      properties:
+        classification:
+          type: string
+          enum:
+          - NON_PRODUCTION
+          - PRODUCTION
+      additionalProperties: false
+    Guardrail:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - permissions
+      - scope
+      - deny_when
+      - reason
+      - authority
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the guardrail.
+        object:
+          type: string
+          const: GUARDRAIL
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          minItems: 1
+        scope:
+          $ref: '#/components/schemas/AssignmentScope'
+        deny_when:
+          $ref: '#/components/schemas/Condition'
+        reason:
+          type: string
+          maxLength: 1024
+        authority:
+          type: string
+          x-extensible-enum:
+          - TENANT
+          - INSTALLATION
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    GuardrailCreate:
+      type: object
+      required:
+      - display_name
+      - permissions
+      - scope
+      - deny_when
+      - reason
+      properties:
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          minItems: 1
+        scope:
+          $ref: '#/components/schemas/AssignmentScope'
+        deny_when:
+          $ref: '#/components/schemas/Condition'
+        reason:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+    GuardrailList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Guardrail'
+          maxItems: 100
+    GuardrailPatch:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          minItems: 1
+        deny_when:
+          $ref: '#/components/schemas/Condition'
+        reason:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+      minProperties: 1
+    Manifest:
+      type: object
+      required:
+      - implementation_id
+      - version
+      - contracts
+      - native_scope_kind
+      - discovery_modes
+      - capabilities
+      properties:
+        implementation_id:
+          type: string
+          maxLength: 1024
+        version:
+          type: string
+          maxLength: 1024
+        contracts:
+          type: array
+          items:
+            type: object
+            required:
+            - domain
+            - range
+            properties:
+              domain:
+                type: string
+                maxLength: 1024
+              range:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          maxItems: 1000
+        native_scope_kind:
+          type: string
+          maxLength: 1024
+        discovery_modes:
+          type: array
+          items:
+            type: string
+            enum:
+            - SWEEP
+            - WEBHOOK_HINT
+          maxItems: 1000
+        capabilities:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - identity_modes
+            - required_provider_permissions
+            properties:
+              id:
+                type: string
+                pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+                description: Permission ID. Wildcards are not accepted.
+              identity_modes:
+                type: array
+                items:
+                  type: string
+                  enum:
+                  - USER_OAUTH
+                  - USER_OIDC
+                  - USER_ENROLLED_TOKEN
+                  - SERVICE
+                  - AUTOMATION
+                maxItems: 1000
+              write_guarantee:
+                type: string
+                enum:
+                - IDEMPOTENT
+                - CORRELATION_LOOKUP
+                - CONVERGENT
+                - NONE
+              revision_guarantee:
+                type: string
+                enum:
+                - EXACT
+                - VERIFIED
+                - UNSUPPORTED
+              access_confirmation:
+                type: string
+                enum:
+                - SUPPORTED
+                - UNSUPPORTED
+              cancel_supported:
+                type: boolean
+              required_provider_permissions:
+                type: array
+                items:
+                  type: string
+                  maxLength: 1024
+                maxItems: 1000
+            additionalProperties: false
+          maxItems: 1000
+      additionalProperties: false
+    NativeSource:
+      type: object
+      required:
+      - instance_id
+      - native_id
+      - observed_at
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        native_id:
+          type: string
+          maxLength: 1024
+          description: Provider key, including parent keys where needed.
+        native_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: ^https://
+          description: Link whose host matches the registered instance.
+        observed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    OperationResolution:
+      type: object
+      required:
+      - id
+      - object
+      - operation_id
+      - resolution
+      - resolved_by
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resolution.
+        object:
+          type: string
+          const: OPERATION_RESOLUTION
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the operation.
+        resolution:
+          type: string
+          maxLength: 1024
+        resolved_by:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    OperationResolutionCreate:
+      type: object
+      required:
+      - resolution
+      - evidence
+      properties:
+        resolution:
+          type: string
+          enum:
+          - CONFIRM_SUCCEEDED
+          - CONFIRM_FAILED
+          - CONFIRM_ABSENT_AND_REQUEUE
+        native_id:
+          type: string
+          maxLength: 1024
+          description: Required with CONFIRM_SUCCEEDED.
+        evidence:
+          type: string
+          maxLength: 1024
+          minLength: 1
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            resolution:
+              const: CONFIRM_SUCCEEDED
+        then:
+          properties:
+            native_id: true
+          required:
+          - native_id
+    Permission:
+      type: object
+      required:
+      - id
+      - description
+      - domain
+      - tier
+      - risk
+      - authority
+      - contract_version
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        description:
+          type: string
+          maxLength: 1024
+        domain:
+          type: string
+          maxLength: 1024
+        tier:
+          type: string
+          x-extensible-enum:
+          - BASIC
+          - DETAIL
+          - CONTENT
+          - WRITE
+          - ADMINISTRATION
+        risk:
+          type: string
+          x-extensible-enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+        authority:
+          type: string
+          x-extensible-enum:
+          - TENANT
+          - INSTALLATION
+        contract_version:
+          type: string
+          maxLength: 1024
+    PermissionList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+          maxItems: 100
+    PlacementConstraint:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - capabilities
+      - required_instance_labels
+      - authority
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the placement constraint.
+        object:
+          type: string
+          const: PLACEMENT_CONSTRAINT
+        display_name:
+          type: string
+          maxLength: 1024
+        capabilities:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 1000
+          minItems: 1
+        environment_classification:
+          type: string
+          enum:
+          - NON_PRODUCTION
+          - PRODUCTION
+        required_instance_labels:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 20
+          minItems: 1
+        authority:
+          type: string
+          x-extensible-enum:
+          - TENANT
+          - INSTALLATION
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    PlacementConstraintCreate:
+      type: object
+      required:
+      - display_name
+      - capabilities
+      - required_instance_labels
+      properties:
+        display_name:
+          type: string
+          maxLength: 1024
+        capabilities:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 1000
+          minItems: 1
+        environment_classification:
+          type: string
+          enum:
+          - NON_PRODUCTION
+          - PRODUCTION
+        required_instance_labels:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 20
+          minItems: 1
+      additionalProperties: false
+    PlacementConstraintList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlacementConstraint'
+          maxItems: 100
+    PlacementConstraintPatch:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 1024
+        capabilities:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 1000
+          minItems: 1
+        environment_classification:
+          type: string
+          enum:
+          - NON_PRODUCTION
+          - PRODUCTION
+        required_instance_labels:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 20
+          minItems: 1
+      additionalProperties: false
+      minProperties: 1
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      - request_id
+      properties:
+        type:
+          type: string
+          maxLength: 1024
+          format: uri-reference
+        title:
+          type: string
+          maxLength: 1024
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          maxLength: 1024
+          description: Stable, machine-readable code.
+        detail:
+          type: string
+          maxLength: 1024
+          description: Safe explanation. Never contains an upstream error body.
+        request_id:
+          type: string
+          maxLength: 1024
+        parameters:
+          type: object
+          additionalProperties:
+            type:
+            - string
+            - number
+            - boolean
+            - 'null'
+          description: Safe values for building a message, such as instance_id.
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - pointer
+            - code
+            properties:
+              pointer:
+                type: string
+                maxLength: 1024
+                description: JSON Pointer to the invalid field.
+              code:
+                type: string
+                maxLength: 1024
+              detail:
+                type: string
+                maxLength: 1024
+          maxItems: 1000
+      description: RFC 9457 problem. The portal owns wording and translation, keyed by code.
+    ProtectedChange:
+      type: object
+      required:
+      - id
+      - object
+      - kind
+      - subject
+      - summary
+      - access_added
+      - digest
+      - status
+      - created_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the protected change.
+        object:
+          type: string
+          const: PROTECTED_CHANGE
+        kind:
+          type: string
+          x-extensible-enum:
+          - COMPONENT_OWNER
+          - COMPONENT_APPLICATION
+          - TEAM_MEMBERSHIP_SOURCE
+          - TEAM_MEMBER_ADDED
+          - LARGE_REMOVAL
+        snapshot_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the snapshot.
+        subject:
+          type: object
+          required:
+          - kind
+          - id
+          properties:
+            kind:
+              type: string
+              maxLength: 1024
+            id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the subject.
+        summary:
+          type: string
+          maxLength: 1024
+        access_added:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 1000
+        digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        status:
+          type: string
+          x-extensible-enum:
+          - PENDING
+          - APPROVED
+          - REJECTED
+          - STALE
+          - EXPIRED
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    ProtectedChangeDecision:
+      type: object
+      required:
+      - id
+      - object
+      - protected_change_id
+      - decision
+      - decided_by
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the decision.
+        object:
+          type: string
+          const: PROTECTED_CHANGE_DECISION
+        protected_change_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the protected change.
+        decision:
+          type: string
+          x-extensible-enum:
+          - APPROVE
+          - REJECT
+        decided_by:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    ProtectedChangeDecisionCreate:
+      type: object
+      required:
+      - decision
+      - digest
+      properties:
+        decision:
+          type: string
+          enum:
+          - APPROVE
+          - REJECT
+        digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+          description: Digest of the change that was reviewed.
+        reason:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+    ProtectedChangeList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProtectedChange'
+          maxItems: 100
+    ProviderBinding:
+      type: object
+      required:
+      - id
+      - object
+      - capability
+      - scope
+      - instance_id
+      - state
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the binding.
+        object:
+          type: string
+          const: PROVIDER_BINDING
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        scope:
+          $ref: '#/components/schemas/BindingScope'
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        state:
+          type: string
+          x-extensible-enum:
+          - PUBLISHED
+          - RETIRED
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    ProviderBindingCreate:
+      type: object
+      required:
+      - capability
+      - scope
+      - instance_id
+      properties:
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        scope:
+          $ref: '#/components/schemas/BindingScope'
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+      additionalProperties: false
+    ProviderBindingList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderBinding'
+          maxItems: 100
+    ProviderBindingPatch:
+      type: object
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+      additionalProperties: false
+      minProperties: 1
+    ProviderImplementation:
+      type: object
+      required:
+      - id
+      - object
+      - package_digest
+      - manifest
+      - state
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the implementation.
+        object:
+          type: string
+          const: PROVIDER_IMPLEMENTATION
+        package_digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        manifest:
+          $ref: '#/components/schemas/Manifest'
+        state:
+          type: string
+          x-extensible-enum:
+          - APPROVED
+          - WITHDRAWN
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    ProviderImplementationCreate:
+      type: object
+      required:
+      - package_digest
+      - manifest
+      properties:
+        package_digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        manifest:
+          $ref: '#/components/schemas/Manifest'
+      additionalProperties: false
+    ProviderImplementationList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderImplementation'
+          maxItems: 100
+    ProviderInstance:
+      type: object
+      required:
+      - id
+      - object
+      - implementation_id
+      - implementation_version
+      - display_name
+      - base_url
+      - worker_zone
+      - methods
+      - capabilities
+      - credential_refs
+      - state
+      - health
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        object:
+          type: string
+          const: PROVIDER_INSTANCE
+        implementation_id:
+          type: string
+          maxLength: 1024
+        implementation_version:
+          type: string
+          maxLength: 1024
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        base_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: ^https://
+        worker_zone:
+          type: string
+          maxLength: 1024
+        owner_tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Omit for a shared instance.
+        labels:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 50
+        methods:
+          type: array
+          items:
+            type: string
+            enum:
+            - USER_OAUTH
+            - USER_OIDC
+            - USER_ENROLLED_TOKEN
+            - SERVICE
+            - AUTOMATION
+          maxItems: 5
+          description: Enabled methods, in order of preference.
+        capabilities:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - enabled
+            properties:
+              id:
+                type: string
+                pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+                description: Permission ID. Wildcards are not accepted.
+              enabled:
+                type: boolean
+              service_identity:
+                type: string
+                enum:
+                - DENY
+                - ALLOW
+                default: DENY
+            additionalProperties: false
+          maxItems: 200
+        credential_refs:
+          type: object
+          required:
+          - collector
+          properties:
+            collector:
+              type: string
+              maxLength: 1024
+              description: Opaque vault reference.
+            executor:
+              type: string
+              maxLength: 1024
+              description: Opaque vault reference. Needed only for SERVICE.
+          additionalProperties: false
+        state:
+          type: string
+          x-extensible-enum:
+          - REGISTERED
+          - DISCOVERING
+          - ACTIVE
+          - SUSPENDED
+          - RETIRED
+        health:
+          type: string
+          x-extensible-enum:
+          - HEALTHY
+          - DEGRADED
+          - UNAVAILABLE
+          - UNKNOWN
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    ProviderInstanceCreate:
+      type: object
+      required:
+      - implementation_id
+      - implementation_version
+      - display_name
+      - base_url
+      - worker_zone
+      - methods
+      - capabilities
+      - credential_refs
+      properties:
+        implementation_id:
+          type: string
+          maxLength: 1024
+        implementation_version:
+          type: string
+          maxLength: 1024
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        base_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: ^https://
+        worker_zone:
+          type: string
+          maxLength: 1024
+        owner_tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Omit for a shared instance.
+        labels:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 50
+        methods:
+          type: array
+          items:
+            type: string
+            enum:
+            - USER_OAUTH
+            - USER_OIDC
+            - USER_ENROLLED_TOKEN
+            - SERVICE
+            - AUTOMATION
+          maxItems: 5
+          description: Enabled methods, in order of preference.
+        capabilities:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - enabled
+            properties:
+              id:
+                type: string
+                pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+                description: Permission ID. Wildcards are not accepted.
+              enabled:
+                type: boolean
+              service_identity:
+                type: string
+                enum:
+                - DENY
+                - ALLOW
+                default: DENY
+            additionalProperties: false
+          maxItems: 200
+        credential_refs:
+          type: object
+          required:
+          - collector
+          properties:
+            collector:
+              type: string
+              maxLength: 1024
+              description: Opaque vault reference.
+            executor:
+              type: string
+              maxLength: 1024
+              description: Opaque vault reference. Needed only for SERVICE.
+          additionalProperties: false
+      additionalProperties: false
+    ProviderInstanceList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderInstance'
+          maxItems: 100
+    ProviderInstancePatch:
+      type: object
+      properties:
+        implementation_version:
+          type: string
+          maxLength: 1024
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        base_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: ^https://
+        worker_zone:
+          type: string
+          maxLength: 1024
+        labels:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 50
+        methods:
+          type: array
+          items:
+            type: string
+            enum:
+            - USER_OAUTH
+            - USER_OIDC
+            - USER_ENROLLED_TOKEN
+            - SERVICE
+            - AUTOMATION
+          maxItems: 5
+          description: Enabled methods, in order of preference.
+        capabilities:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - enabled
+            properties:
+              id:
+                type: string
+                pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+                description: Permission ID. Wildcards are not accepted.
+              enabled:
+                type: boolean
+              service_identity:
+                type: string
+                enum:
+                - DENY
+                - ALLOW
+                default: DENY
+            additionalProperties: false
+          maxItems: 200
+        credential_refs:
+          type: object
+          required:
+          - collector
+          properties:
+            collector:
+              type: string
+              maxLength: 1024
+              description: Opaque vault reference.
+            executor:
+              type: string
+              maxLength: 1024
+              description: Opaque vault reference. Needed only for SERVICE.
+          additionalProperties: false
+      additionalProperties: false
+      minProperties: 1
+    ResourceMapping:
+      type: object
+      required:
+      - id
+      - object
+      - resource_kind
+      - resource_id
+      - component_id
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the mapping.
+        object:
+          type: string
+          const: RESOURCE_MAPPING
+        resource_kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+        resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    ResourceMappingCreate:
+      type: object
+      required:
+      - resource_kind
+      - resource_id
+      - component_id
+      properties:
+        resource_kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+        resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+      additionalProperties: false
+    ResourceMappingList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceMapping'
+          maxItems: 100
+    ResourceMappingPatch:
+      type: object
+      properties:
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+      additionalProperties: false
+      minProperties: 1
+    ResourceRestriction:
+      type: object
+      required:
+      - id
+      - object
+      - resource_kind
+      - resource_id
+      - reason
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the restriction.
+        object:
+          type: string
+          const: RESOURCE_RESTRICTION
+        resource_kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+        resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        reason:
+          type: string
+          maxLength: 1024
+        named_exceptions:
+          type: array
+          items:
+            type: object
+            required:
+            - principal_id
+            - expires_at
+            properties:
+              principal_id:
+                type: string
+                minLength: 1
+                maxLength: 128
+                description: Opaque ID of the principal.
+              expires_at:
+                type: string
+                format: date-time
+                description: UTC, RFC 3339.
+            additionalProperties: false
+          maxItems: 100
+          description: Used only where the provider cannot confirm an individual.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    ResourceRestrictionCreate:
+      type: object
+      required:
+      - resource_kind
+      - resource_id
+      - reason
+      properties:
+        resource_kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+        resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        reason:
+          type: string
+          maxLength: 1024
+        named_exceptions:
+          type: array
+          items:
+            type: object
+            required:
+            - principal_id
+            - expires_at
+            properties:
+              principal_id:
+                type: string
+                minLength: 1
+                maxLength: 128
+                description: Opaque ID of the principal.
+              expires_at:
+                type: string
+                format: date-time
+                description: UTC, RFC 3339.
+            additionalProperties: false
+          maxItems: 100
+          description: Used only where the provider cannot confirm an individual.
+      additionalProperties: false
+    ResourceRestrictionList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceRestriction'
+          maxItems: 100
+    ResourceRestrictionPatch:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 1024
+        named_exceptions:
+          type: array
+          items:
+            type: object
+            required:
+            - principal_id
+            - expires_at
+            properties:
+              principal_id:
+                type: string
+                minLength: 1
+                maxLength: 128
+                description: Opaque ID of the principal.
+              expires_at:
+                type: string
+                format: date-time
+                description: UTC, RFC 3339.
+            additionalProperties: false
+          maxItems: 100
+          description: Used only where the provider cannot confirm an individual.
+      additionalProperties: false
+      minProperties: 1
+    Role:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - permissions
+      - system
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the role.
+        object:
+          type: string
+          const: ROLE
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        description:
+          type: string
+          maxLength: 1024
+        application_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Set for an application-scoped role.
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          minItems: 1
+          uniqueItems: true
+        system:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    RoleAssignment:
+      type: object
+      required:
+      - id
+      - object
+      - assignee
+      - role_id
+      - scope
+      - state
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the assignment.
+        object:
+          type: string
+          const: ROLE_ASSIGNMENT
+        assignee:
+          $ref: '#/components/schemas/Assignee'
+        role_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the role.
+        scope:
+          $ref: '#/components/schemas/AssignmentScope'
+        conditions:
+          $ref: '#/components/schemas/Condition'
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        reason:
+          type: string
+          maxLength: 1024
+        state:
+          type: string
+          x-extensible-enum:
+          - ACTIVE
+          - SUSPENDED
+          - EXPIRED
+        suspension_reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    RoleAssignmentCreate:
+      type: object
+      required:
+      - assignee
+      - role_id
+      - scope
+      properties:
+        assignee:
+          $ref: '#/components/schemas/Assignee'
+        role_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the role.
+        scope:
+          $ref: '#/components/schemas/AssignmentScope'
+        conditions:
+          $ref: '#/components/schemas/Condition'
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        reason:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+    RoleAssignmentList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignment'
+          maxItems: 100
+    RoleAssignmentPatch:
+      type: object
+      properties:
+        conditions:
+          $ref: '#/components/schemas/Condition'
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        reason:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+      minProperties: 1
+    RoleCreate:
+      type: object
+      required:
+      - display_name
+      - permissions
+      properties:
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        description:
+          type: string
+          maxLength: 1024
+        application_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Set for an application-scoped role.
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          minItems: 1
+          uniqueItems: true
+      additionalProperties: false
+    RoleList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+          maxItems: 100
+    RolePatch:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        description:
+          type: string
+          maxLength: 1024
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 500
+          minItems: 1
+          uniqueItems: true
+      additionalProperties: false
+      minProperties: 1
+    RoutingEvaluation:
+      type: object
+      required:
+      - id
+      - object
+      - outcome
+      - binding_ids
+      - created_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the routing evaluation.
+        object:
+          type: string
+          const: ROUTING_EVALUATION
+        outcome:
+          type: string
+          x-extensible-enum:
+          - SELECTED
+          - NO_BINDING
+          - AMBIGUOUS_BINDING
+          - PLACEMENT_CONSTRAINT
+          - CAPABILITY_UNSUPPORTED
+          - INSTANCE_UNAVAILABLE
+        basis:
+          type:
+          - string
+          - 'null'
+          x-extensible-enum:
+          - OWNER
+          - PARENT
+          - BINDING
+        selected_class:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        binding_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the binding.
+          maxItems: 1000
+        instance_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    RoutingEvaluationRequest:
+      type: object
+      required:
+      - capability
+      properties:
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        target_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the target.
+        parent_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the parent resource.
+      additionalProperties: false
+    ScopeClaim:
+      type: object
+      required:
+      - id
+      - object
+      - instance_id
+      - tenant_id
+      - native_scope
+      - detail_check_override_allowed
+      - created_at
+      - updated_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the scope claim.
+        object:
+          type: string
+          const: SCOPE_CLAIM
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the tenant.
+        native_scope:
+          type: string
+          maxLength: 1024
+          description: Native scope path, such as a GitHub organization or Jenkins folder.
+        detail_check_override_allowed:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    ScopeClaimCreate:
+      type: object
+      required:
+      - instance_id
+      - tenant_id
+      - native_scope
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the tenant.
+        native_scope:
+          type: string
+          maxLength: 1024
+          description: Native scope path, such as a GitHub organization or Jenkins folder.
+      additionalProperties: false
+    ScopeClaimList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScopeClaim'
+          maxItems: 100
+    ScopeClaimPatch:
+      type: object
+      required:
+      - detail_check_override_allowed
+      properties:
+        detail_check_override_allowed:
+          type: boolean
+          description: A tenant sets false to refuse operator overrides.
+      additionalProperties: false
+    Team:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - membership_source
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the team.
+        object:
+          type: string
+          const: TEAM
+        display_name:
+          type: string
+          maxLength: 1024
+        membership_source:
+          type: string
+          x-extensible-enum:
+          - IDENTITY_PROVIDER
+          - CATALOG
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    TeamPatch:
+      type: object
+      required:
+      - membership_source
+      properties:
+        membership_source:
+          type: string
+          enum:
+          - IDENTITY_PROVIDER
+          - CATALOG
+        identity_provider_group_id:
+          type: string
+          maxLength: 1024
+      additionalProperties: false

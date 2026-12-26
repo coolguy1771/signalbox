@@ -1,0 +1,2029 @@
+openapi: 3.2.0
+$self: https://specs.platform-workers.example.internal/openapi.yaml
+info:
+  title: 'Provider-neutral platform API: worker boundary'
+  version: 1.0.0-alpha.1
+  description: Private protocol between the core and one worker zone. Workers, the credential vault and the credential
+    gateway use separate workload identities. The core never receives a provider token.
+  x-api-id: 5f1c1f0a-7f0e-4a55-9a53-0b6f0d1c1a03
+  x-audience: component-internal
+  license:
+    name: Apache-2.0 (proposed)
+    identifier: Apache-2.0
+  contact:
+    name: Platform API maintainers
+    url: https://platform-api.example.com/maintainers
+servers:
+- url: https://platform-workers.example.internal
+tags:
+- name: Workers
+  summary: Workers
+  description: Worker sessions and health
+  kind: nav
+- name: Tasks
+  summary: Tasks
+  description: Leases, submissions and results
+  kind: nav
+- name: Observations
+  summary: Observations
+  description: Observed provider resources
+  kind: nav
+- name: Credentials
+  summary: Credentials
+  description: Vault and gateway calls
+  kind: nav
+paths:
+  /worker-sessions:
+    post:
+      operationId: createWorkerSession
+      tags:
+      - Workers
+      summary: Open a session
+      description: 'Problem codes: PACKAGE_NOT_APPROVED, INSTANCE_NOT_ALLOWED, CONTRACT_INCOMPATIBLE.'
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerSessionCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerSession'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /worker-sessions/{session_id}/heartbeats:
+    post:
+      operationId: createHeartbeat
+      tags:
+      - Workers
+      summary: Report health and capacity
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatCreate'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Heartbeat'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /task-leases:
+    post:
+      operationId: createTaskLease
+      tags:
+      - Tasks
+      summary: Lease one task
+      description: 'A lost response is safe: the unused lease expires and the task gets a new generation.'
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskLeaseCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskLease'
+              examples:
+                default:
+                  value:
+                    id: lease_9
+                    object: TASK_LEASE
+                    task_id: task_72
+                    instance_id: inst_jenkins_east
+                    generation: 4
+                    phase: EXECUTE
+                    deadline_at: '2026-12-26T14:20:00Z'
+                    lease_expires_at: '2026-12-26T14:06:00Z'
+                    decision: eyJ.eyJ.sig
+                    requires_submission: true
+                    revision: '1'
+                    payload:
+                      kind: CREATE_PIPELINE_RUN
+                      correlation_id: corr_72
+                      native_pipeline_id: payments/billing
+                      ref: refs/heads/main
+                      revision: 80a95b41e939fdfe914dc62aa76f58d01c4d6751
+                      revision_policy: VERIFY
+                      inputs: {}
+        '204':
+          description: No task became available within wait_seconds
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /task-leases/{lease_id}:
+    patch:
+      operationId: renewTaskLease
+      tags:
+      - Tasks
+      summary: Renew a lease
+      description: 'Problem codes: STALE_GENERATION.'
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - name: lease_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/TaskLeasePatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskLease'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /tasks/{task_id}/submissions:
+    post:
+      operationId: createSubmission
+      tags:
+      - Tasks
+      summary: Record that a provider write is about to start
+      description: 'Rechecks the principal, policy, grant and binding. The worker must not call the provider unless
+        this returns 201. If the response is lost, repeat the request with the same generation; the original submission
+        is returned.
+
+
+        Problem codes: STALE_GENERATION, AUTHORITY_CHANGED, INSUFFICIENT_LEASE_TIME.'
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmissionCreate'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /tasks/{task_id}/results:
+    post:
+      operationId: createTaskResult
+      tags:
+      - Tasks
+      summary: Commit an outcome
+      description: 'Repeating an identical result for the same generation returns the original response.
+
+
+        Problem codes: STALE_GENERATION, SUBMISSION_MISSING, OUTCOME_NOT_ALLOWED.'
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - name: task_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskResultCreate'
+            examples:
+              default:
+                value:
+                  lease_id: lease_9
+                  generation: 4
+                  outcome: SUCCEEDED
+                  native:
+                    native_id: queue/1691
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResult'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /resource-observations:
+    post:
+      operationId: createObservationBatch
+      tags:
+      - Observations
+      summary: Submit observed resources
+      security:
+      - workload_token:
+        - worker
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ObservationBatchCreate'
+            examples:
+              default:
+                value:
+                  session_id: sess_1
+                  instance_id: inst_jenkins_east
+                  observations:
+                  - event_id: e1
+                    kind: PIPELINE_RUN
+                    native_id: payments/billing/482
+                    native_parent_id: payments/billing
+                    observed_at: '2026-12-26T14:07:00Z'
+                    fields:
+                      status: COMPLETED
+                      conclusion: FAILED
+                      native_status: FAILURE
+                      commit_sha: 80a95b41e939fdfe914dc62aa76f58d01c4d6751
+                      correlation_id: corr_72
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservationBatch'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /lease-verifications:
+    post:
+      operationId: verifyLease
+      tags:
+      - Credentials
+      summary: Check a lease before releasing a credential
+      description: Vault identity only.
+      security:
+      - workload_token:
+        - vault
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaseVerificationCreate'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaseVerification'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /enrollment-sessions/{enrollment_session_id}:
+    get:
+      operationId: getEnrollmentContext
+      tags:
+      - Credentials
+      summary: Read an enrollment session
+      description: Gateway identity only.
+      security:
+      - workload_token:
+        - gateway
+      parameters:
+      - name: enrollment_session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentContext'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /enrollment-sessions/{enrollment_session_id}/completions:
+    post:
+      operationId: completeEnrollment
+      tags:
+      - Credentials
+      summary: Record a connected account
+      description: 'Gateway identity only. Single use.
+
+
+        Problem codes: PRINCIPAL_MISMATCH, SESSION_USED, SESSION_EXPIRED.'
+      security:
+      - workload_token:
+        - gateway
+      parameters:
+      - name: enrollment_session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollmentCompletionCreate'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentCompletion'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /delegated-grants/{grant_id}/state-reports:
+    post:
+      operationId: reportGrantState
+      tags:
+      - Credentials
+      summary: Report a refresh failure or revocation
+      description: Vault identity only. Cannot lift SUSPENDED or REVOKED.
+      security:
+      - workload_token:
+        - vault
+      parameters:
+      - name: grant_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantStateReportCreate'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GrantStateReport'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+components:
+  securitySchemes:
+    workload_token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Workload identity token bound to one worker zone and one role.
+  parameters:
+    FlowId:
+      name: X-Flow-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+      description: Propagated through operations and events.
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+      description: ETag of the revision being changed.
+  headers:
+    RequestId:
+      description: Unique per attempt.
+      schema:
+        type: string
+    ETag:
+      description: Current revision.
+      schema:
+        type: string
+  responses:
+    Problem400:
+      description: Malformed request or missing Idempotency-Key
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem401:
+      description: Missing or invalid token
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem403:
+      description: Denied. Codes include PERMISSION_DENIED, DELEGATION_REQUIRED and IDENTITY_MODE_NOT_ALLOWED
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem404:
+      description: Absent, or hidden from this caller
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem409:
+      description: Conflict with current state
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem412:
+      description: If-Match does not match the current revision
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem422:
+      description: Valid syntax that cannot be fulfilled
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem428:
+      description: If-Match is required
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem429:
+      description: Throttled
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem503:
+      description: Temporarily unavailable
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    BasicFields:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 1024
+        native_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: ^https://
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - COMPLETED
+          - ACTIVE
+          - DISABLED
+          - UNKNOWN
+        conclusion:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - TIMED_OUT
+          - SKIPPED
+          - UNKNOWN
+        native_status:
+          type: string
+          maxLength: 1024
+        attempt:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        commit_sha:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        correlation_id:
+          type: string
+          maxLength: 1024
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        started_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        completed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        input_schema:
+          type: object
+          additionalProperties: true
+      additionalProperties: false
+      description: BASIC tier only. Unknown fields are rejected, so an adapter cannot index branch names or commit
+        messages by accident.
+    CancelRunTask:
+      type: object
+      required:
+      - kind
+      - correlation_id
+      - native_run_id
+      properties:
+        kind:
+          type: string
+          const: CANCEL_PIPELINE_RUN
+        correlation_id:
+          type: string
+          maxLength: 1024
+          description: Value the adapter places in the declared correlation input.
+        native_run_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+    CreatePipelineTask:
+      type: object
+      required:
+      - kind
+      - correlation_id
+      - display_name
+      - native_repository_id
+      - definition_path
+      - native_scope
+      properties:
+        kind:
+          type: string
+          const: CREATE_PIPELINE
+        correlation_id:
+          type: string
+          maxLength: 1024
+          description: Value the adapter places in the declared correlation input.
+        display_name:
+          type: string
+          maxLength: 1024
+        native_repository_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+        definition_path:
+          type: string
+          maxLength: 1024
+        native_scope:
+          type: string
+          maxLength: 1024
+    CreateRunTask:
+      type: object
+      required:
+      - kind
+      - correlation_id
+      - native_pipeline_id
+      - revision
+      - revision_policy
+      - inputs
+      properties:
+        kind:
+          type: string
+          const: CREATE_PIPELINE_RUN
+        correlation_id:
+          type: string
+          maxLength: 1024
+          description: Value the adapter places in the declared correlation input.
+        native_pipeline_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+        ref:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        revision:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        revision_policy:
+          type: string
+          enum:
+          - EXACT
+          - VERIFY
+        inputs:
+          type: object
+          additionalProperties:
+            type:
+            - string
+            - number
+            - boolean
+    DecisionClaims:
+      type: object
+      required:
+      - iss
+      - aud
+      - exp
+      - jti
+      - tenant_id
+      - principal_id
+      - task_id
+      - generation
+      - capability
+      - instance_id
+      - native_target
+      - input_digest
+      - identity_mode
+      - policy_revision
+      properties:
+        iss:
+          type: string
+          maxLength: 1024
+        aud:
+          type: string
+          maxLength: 1024
+          description: Worker zone.
+        exp:
+          type: integer
+        jti:
+          type: string
+          maxLength: 1024
+        tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the tenant.
+        principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the task.
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        native_target:
+          type: string
+          maxLength: 1024
+        input_digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        identity_mode:
+          type: string
+          enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+          - SERVICE
+          - AUTOMATION
+        grant_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the grant.
+        policy_revision:
+          type: string
+          maxLength: 1024
+      description: A worker refuses a task when any claim differs from the payload or the instance it serves.
+    DetailOutput:
+      type: object
+      required:
+      - kind
+      - access_confirmed
+      - detail
+      properties:
+        kind:
+          type: string
+          const: DETAIL
+        access_confirmed:
+          type: boolean
+        detail:
+          $ref: '#/components/schemas/ResourceDetail'
+      additionalProperties: false
+    DiscoverTask:
+      type: object
+      required:
+      - kind
+      - native_scope
+      - mode
+      - kinds
+      properties:
+        kind:
+          type: string
+          const: DISCOVER
+        native_scope:
+          type: string
+          maxLength: 1024
+        mode:
+          type: string
+          enum:
+          - FULL
+          - INCREMENTAL
+        kinds:
+          type: array
+          items:
+            type: string
+            enum:
+            - SOURCE_REPOSITORY
+            - PIPELINE
+            - PIPELINE_RUN
+            - COMMIT
+          maxItems: 1000
+        checkpoint:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+    DiscoveryOutput:
+      type: object
+      required:
+      - kind
+      - sweep_complete
+      - checkpoint
+      properties:
+        kind:
+          type: string
+          const: DISCOVERY
+        sweep_complete:
+          type: boolean
+        checkpoint:
+          type: string
+          maxLength: 1024
+      additionalProperties: false
+    EnrollmentCompletion:
+      type: object
+      required:
+      - grant_id
+      - completed_at
+      properties:
+        grant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the grant.
+        completed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    EnrollmentCompletionCreate:
+      type: object
+      required:
+      - authenticated_principal_id
+      - method
+      - provider_account_id
+      - provider_account_name
+      - provider_scopes
+      - vault_ref
+      properties:
+        authenticated_principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Principal the gateway authenticated. Must match the session.
+        method:
+          type: string
+          enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+        provider_account_id:
+          type: string
+          maxLength: 1024
+        provider_account_name:
+          type: string
+          maxLength: 1024
+        provider_scopes:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 1000
+        vault_ref:
+          type: string
+          maxLength: 1024
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      additionalProperties: false
+    EnrollmentContext:
+      type: object
+      required:
+      - id
+      - principal_id
+      - instance_id
+      - methods
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the enrollment session.
+        principal_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        methods:
+          type: array
+          items:
+            type: string
+            enum:
+            - USER_OAUTH
+            - USER_OIDC
+            - USER_ENROLLED_TOKEN
+          maxItems: 1000
+        return_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          maxLength: 2048
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    GrantStateReport:
+      type: object
+      required:
+      - grant_id
+      - state
+      properties:
+        grant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the grant.
+        state:
+          type: string
+          x-extensible-enum:
+          - ACTIVE
+          - REAUTH_REQUIRED
+          - SUSPENDED
+          - REVOKED
+    GrantStateReportCreate:
+      type: object
+      required:
+      - state
+      - reason_code
+      - observed_at
+      properties:
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - REAUTH_REQUIRED
+          - REVOKED
+        reason_code:
+          type: string
+          maxLength: 1024
+        observed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      additionalProperties: false
+    Heartbeat:
+      type: object
+      required:
+      - received_at
+      - session_expires_at
+      - drain
+      properties:
+        received_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        session_expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        drain:
+          type: boolean
+    HeartbeatCreate:
+      type: object
+      required:
+      - capacity
+      - instances
+      properties:
+        capacity:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        instances:
+          type: array
+          items:
+            type: object
+            required:
+            - instance_id
+            - health
+            properties:
+              instance_id:
+                type: string
+                minLength: 1
+                maxLength: 128
+                description: Opaque ID of the provider instance.
+              health:
+                type: string
+                enum:
+                - HEALTHY
+                - DEGRADED
+                - UNAVAILABLE
+            additionalProperties: false
+          maxItems: 1000
+      additionalProperties: false
+    LeaseVerification:
+      type: object
+      required:
+      - active
+      - identity_mode
+      properties:
+        active:
+          type: boolean
+        identity_mode:
+          type: string
+          enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+          - SERVICE
+          - AUTOMATION
+        vault_ref:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+          description: Null when inactive.
+        valid_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+    LeaseVerificationCreate:
+      type: object
+      required:
+      - lease_id
+      - task_id
+      - generation
+      - instance_id
+      properties:
+        lease_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the lease.
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the task.
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        grant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the grant.
+      additionalProperties: false
+    LogOutput:
+      type: object
+      required:
+      - kind
+      - access_confirmed
+      - size_bytes
+      - truncated
+      - complete
+      properties:
+        kind:
+          type: string
+          const: LOG
+        access_confirmed:
+          type: boolean
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        truncated:
+          type: boolean
+        complete:
+          type: boolean
+      additionalProperties: false
+    Observation:
+      type: object
+      required:
+      - event_id
+      - kind
+      - native_id
+      - observed_at
+      - fields
+      properties:
+        event_id:
+          type: string
+          maxLength: 1024
+          description: Deduplication key within the source.
+        kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+          - PIPELINE_RUN
+          - COMMIT
+        native_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+        native_parent_id:
+          type: string
+          maxLength: 1024
+        source_revision:
+          type: string
+          maxLength: 1024
+        observed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        deleted:
+          type: boolean
+          default: false
+        fields:
+          $ref: '#/components/schemas/BasicFields'
+      additionalProperties: false
+    ObservationBatch:
+      type: object
+      required:
+      - accepted
+      - duplicates
+      - rejected
+      properties:
+        accepted:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        duplicates:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+        rejected:
+          type: array
+          items:
+            type: object
+            required:
+            - index
+            - code
+            properties:
+              index:
+                type: integer
+                format: int32
+                minimum: 0
+                maximum: 2147483647
+              code:
+                type: string
+                maxLength: 1024
+          maxItems: 1000
+    ObservationBatchCreate:
+      type: object
+      required:
+      - session_id
+      - instance_id
+      - observations
+      properties:
+        session_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the session.
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        sweep_id:
+          type: string
+          maxLength: 1024
+          description: Groups batches of one full sweep.
+        observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Observation'
+          maxItems: 500
+          minItems: 1
+      additionalProperties: false
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      - request_id
+      properties:
+        type:
+          type: string
+          maxLength: 1024
+          format: uri-reference
+        title:
+          type: string
+          maxLength: 1024
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          maxLength: 1024
+          description: Stable, machine-readable code.
+        detail:
+          type: string
+          maxLength: 1024
+          description: Safe explanation. Never contains an upstream error body.
+        request_id:
+          type: string
+          maxLength: 1024
+        parameters:
+          type: object
+          additionalProperties:
+            type:
+            - string
+            - number
+            - boolean
+            - 'null'
+          description: Safe values for building a message, such as instance_id.
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - pointer
+            - code
+            properties:
+              pointer:
+                type: string
+                maxLength: 1024
+                description: JSON Pointer to the invalid field.
+              code:
+                type: string
+                maxLength: 1024
+              detail:
+                type: string
+                maxLength: 1024
+          maxItems: 1000
+      description: RFC 9457 problem. The portal owns wording and translation, keyed by code.
+    ReadDetailTask:
+      type: object
+      required:
+      - kind
+      - resource_kind
+      - native_id
+      - confirm_access
+      - fields
+      properties:
+        kind:
+          type: string
+          const: READ_DETAIL
+        resource_kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+          - PIPELINE_RUN
+          - COMMIT
+        native_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+        confirm_access:
+          type: boolean
+        fields:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 1000
+          description: Return no other field.
+    ReadLogTask:
+      type: object
+      required:
+      - kind
+      - native_run_id
+      - confirm_access
+      - follow
+      - max_bytes
+      - upload_url
+      properties:
+        kind:
+          type: string
+          const: READ_LOG
+        native_run_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+        native_job_key:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        confirm_access:
+          type: boolean
+        follow:
+          type: boolean
+        tail_bytes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        max_bytes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        upload_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Tenant-scoped, write-only and short-lived.
+    RefOutput:
+      type: object
+      required:
+      - kind
+      - commit_sha
+      properties:
+        kind:
+          type: string
+          const: REF
+        commit_sha:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+      additionalProperties: false
+    ResolveRefTask:
+      type: object
+      required:
+      - kind
+      - native_repository_id
+      - ref
+      properties:
+        kind:
+          type: string
+          const: RESOLVE_REF
+        native_repository_id:
+          type: string
+          maxLength: 1024
+          description: Provider key of the object.
+        ref:
+          type: string
+          maxLength: 1024
+    ResourceDetail:
+      type: object
+      properties:
+        ref:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        commit_message:
+          type:
+          - string
+          - 'null'
+          maxLength: 65536
+        author_name:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        default_branch:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        started_by:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        inputs:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        job_names:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 1000
+      description: 'DETAIL tier fields. Untrusted plain text: escape before display. Fields that do not apply are
+        omitted.'
+    Submission:
+      type: object
+      required:
+      - id
+      - object
+      - task_id
+      - generation
+      - committed_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the submission.
+        object:
+          type: string
+          const: SUBMISSION
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the task.
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        committed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    SubmissionCreate:
+      type: object
+      required:
+      - lease_id
+      - generation
+      - call_timeout_seconds
+      properties:
+        lease_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the lease.
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        call_timeout_seconds:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 300
+      additionalProperties: false
+    TaskLease:
+      type: object
+      required:
+      - id
+      - object
+      - task_id
+      - instance_id
+      - generation
+      - phase
+      - deadline_at
+      - lease_expires_at
+      - decision
+      - requires_submission
+      - payload
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the lease.
+        object:
+          type: string
+          const: TASK_LEASE
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the task.
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        phase:
+          type: string
+          x-extensible-enum:
+          - EXECUTE
+          - RECONCILE
+        deadline_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        lease_expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        decision:
+          type: string
+          maxLength: 16384
+          description: Compact JWS. Its payload matches DecisionClaims.
+        requires_submission:
+          type: boolean
+        payload:
+          $ref: '#/components/schemas/TaskPayload'
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    TaskLeaseCreate:
+      type: object
+      required:
+      - session_id
+      - instance_ids
+      properties:
+        session_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the session.
+        instance_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the provider instance.
+          maxItems: 1000
+          minItems: 1
+        wait_seconds:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 30
+          default: 20
+      additionalProperties: false
+    TaskLeasePatch:
+      type: object
+      required:
+      - generation
+      - extend_seconds
+      properties:
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        extend_seconds:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 300
+      additionalProperties: false
+    TaskPayload:
+      oneOf:
+      - $ref: '#/components/schemas/CreatePipelineTask'
+      - $ref: '#/components/schemas/CreateRunTask'
+      - $ref: '#/components/schemas/CancelRunTask'
+      - $ref: '#/components/schemas/ResolveRefTask'
+      - $ref: '#/components/schemas/ReadDetailTask'
+      - $ref: '#/components/schemas/ReadLogTask'
+      - $ref: '#/components/schemas/DiscoverTask'
+      discriminator:
+        propertyName: kind
+        mapping:
+          CREATE_PIPELINE: '#/components/schemas/CreatePipelineTask'
+          CREATE_PIPELINE_RUN: '#/components/schemas/CreateRunTask'
+          CANCEL_PIPELINE_RUN: '#/components/schemas/CancelRunTask'
+          RESOLVE_REF: '#/components/schemas/ResolveRefTask'
+          READ_DETAIL: '#/components/schemas/ReadDetailTask'
+          READ_LOG: '#/components/schemas/ReadLogTask'
+          DISCOVER: '#/components/schemas/DiscoverTask'
+    TaskResult:
+      type: object
+      required:
+      - task_id
+      - accepted_at
+      - operation_state
+      properties:
+        task_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the task.
+        accepted_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        operation_state:
+          type: string
+          x-extensible-enum:
+          - PENDING
+          - AWAITING_APPROVAL
+          - AWAITING_CREDENTIAL
+          - PAUSED
+          - QUEUED
+          - RUNNING
+          - RECONCILING
+          - NEEDS_OPERATOR
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - REJECTED
+          - EXPIRED
+          - PARTIALLY_SUCCEEDED
+    TaskResultCreate:
+      type: object
+      required:
+      - lease_id
+      - generation
+      - outcome
+      properties:
+        lease_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the lease.
+        generation:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        outcome:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+          - AMBIGUOUS
+          - PROVEN_ABSENT
+        native:
+          type: object
+          required:
+          - native_id
+          properties:
+            native_id:
+              type: string
+              maxLength: 1024
+              description: Provider key of the object.
+            native_url:
+              type: string
+              format: uri
+              maxLength: 2048
+              pattern: ^https://
+            actual_revision:
+              type: string
+              pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+              description: Full commit SHA.
+          additionalProperties: false
+        output:
+          oneOf:
+          - $ref: '#/components/schemas/RefOutput'
+          - $ref: '#/components/schemas/DetailOutput'
+          - $ref: '#/components/schemas/LogOutput'
+          - $ref: '#/components/schemas/DiscoveryOutput'
+        error:
+          type: object
+          required:
+          - code
+          properties:
+            code:
+              type: string
+              enum:
+              - PROVIDER_DENIED
+              - PROVIDER_INVALID_INPUT
+              - PROVIDER_NOT_FOUND
+              - PROVIDER_THROTTLED
+              - PROVIDER_UNAVAILABLE
+              - CREDENTIAL_REJECTED
+              - ACCESS_NOT_CONFIRMED
+              - DECISION_INVALID
+              - INTERNAL
+            retry_after_seconds:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 2147483647
+          additionalProperties: false
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            outcome:
+              const: FAILED
+        then:
+          properties:
+            error: true
+          required:
+          - error
+      description: PROVEN_ABSENT is valid only in the RECONCILE phase. Never include an upstream body.
+    WorkerSession:
+      type: object
+      required:
+      - id
+      - object
+      - instance_ids
+      - contracts
+      - heartbeat_seconds
+      - decision_keys_url
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the session.
+        object:
+          type: string
+          const: WORKER_SESSION
+        instance_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the provider instance.
+          maxItems: 1000
+        contracts:
+          type: array
+          items:
+            type: object
+            required:
+            - domain
+            - version
+            properties:
+              domain:
+                type: string
+                maxLength: 1024
+              version:
+                type: string
+                maxLength: 1024
+          maxItems: 1000
+        heartbeat_seconds:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        decision_keys_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: JWK set for verifying signed decisions.
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    WorkerSessionCreate:
+      type: object
+      required:
+      - worker_zone
+      - implementation_id
+      - implementation_version
+      - package_digest
+      - instance_ids
+      - contracts
+      properties:
+        worker_zone:
+          type: string
+          maxLength: 1024
+        implementation_id:
+          type: string
+          maxLength: 1024
+        implementation_version:
+          type: string
+          maxLength: 1024
+        package_digest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        instance_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the provider instance.
+          maxItems: 1000
+          minItems: 1
+        contracts:
+          type: array
+          items:
+            type: object
+            required:
+            - domain
+            - range
+            properties:
+              domain:
+                type: string
+                maxLength: 1024
+              range:
+                type: string
+                maxLength: 1024
+            additionalProperties: false
+          maxItems: 1000
+      additionalProperties: false

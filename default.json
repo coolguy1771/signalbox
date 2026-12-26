@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared by every Signalbox repository.",
+  "extends": [
+    "config:best-practices",
+    ":semanticCommits",
+    ":timezone(America/New_York)",
+    "customManagers:makefileVersions"
+  ],
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "7 days",
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {"addLabels": ["security"]},
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "packageRules": [
+    {
+      "description": "Our own modules need no cooldown",
+      "matchPackageNames": ["/^github\\.com/coolguy1771/signalbox/"],
+      "groupName": "signalbox",
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "OpenTelemetry modules are released together",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["go.opentelemetry.io/**"],
+      "groupName": "opentelemetry"
+    },
+    {
+      "description": "Reachable through net/http, but only an indirect dependency, which Renovate skips by default",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "matchPackageNames": ["golang.org/x/**"],
+      "enabled": true,
+      "groupName": "golang.org/x"
+    }
+  ]
+}

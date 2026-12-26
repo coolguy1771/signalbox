@@ -1,0 +1,23 @@
+# Development only: the passwords are public, and every port listens on loopback.
+name: signalbox-dev
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment: {POSTGRES_DB: signalbox, POSTGRES_PASSWORD: dev}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+  telemetry: # Grafana, Tempo, Loki and Prometheus behind one OTLP endpoint.
+    image: grafana/otel-lgtm@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
+    ports: ["127.0.0.1:3000:3000", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    security_opt: ["no-new-privileges:true"]
+  pyroscope:
+    image: grafana/pyroscope@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd
+    ports: ["127.0.0.1:4040:4040"]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  postgres:

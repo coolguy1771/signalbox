@@ -1,0 +1,14 @@
+package: worker
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+  client: true
+output-options:
+  # DecisionClaims is a JWS payload, so no operation refers to it.
+  skip-prune: true
+compatibility:
+  # Otherwise a constant is renamed when another enum gains the same value.
+  always-prefix-enum-values: true

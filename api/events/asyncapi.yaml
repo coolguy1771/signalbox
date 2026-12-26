@@ -1,0 +1,966 @@
+asyncapi: 3.1.0
+id: urn:platform-api:events
+defaultContentType: application/cloudevents+json
+info:
+  title: 'Provider-neutral platform API: events'
+  version: 1.0.0-alpha.1
+  license:
+    name: Apache-2.0 (proposed)
+  description: 'Written from the platform''s point of view, so send means the platform sends. Delivery is at least
+    once, ordered per resource by sequence, with no order across resources. x-visibility: ROLE follows the caller''s
+    roles and restrictions, OWNER goes only to the person who created the resource, ADMIN needs the matching administration
+    permission. Events never carry state, logs, evidence or DETAIL fields. The same envelope is returned by GET
+    /events in the consumer OpenAPI document.'
+servers:
+  consumer:
+    host: platform-api.example.com
+    protocol: https
+    description: Consumer API.
+    security:
+    - $ref: '#/components/securitySchemes/user_token'
+  subscriber:
+    host: '{subscriber_host}'
+    protocol: https
+    description: Operator-approved subscriber endpoint.
+    variables:
+      subscriber_host:
+        description: Host from the operator allowlist.
+        default: hooks.example.com
+channels:
+  eventStream:
+    address: /event-streams
+    title: Live event stream
+    description: Server-sent events for up to 50 named resources. Each SSE data field holds one message.
+    servers:
+    - $ref: '#/servers/consumer'
+    messages:
+      PipelineRunCreated:
+        $ref: '#/components/messages/PipelineRunCreated'
+      PipelineRunChanged:
+        $ref: '#/components/messages/PipelineRunChanged'
+      PipelineCreated:
+        $ref: '#/components/messages/PipelineCreated'
+      PipelineChanged:
+        $ref: '#/components/messages/PipelineChanged'
+      SourceRepositoryChanged:
+        $ref: '#/components/messages/SourceRepositoryChanged'
+      OperationCreated:
+        $ref: '#/components/messages/OperationCreated'
+      OperationChanged:
+        $ref: '#/components/messages/OperationChanged'
+      ComponentChanged:
+        $ref: '#/components/messages/ComponentChanged'
+      EnvironmentChanged:
+        $ref: '#/components/messages/EnvironmentChanged'
+      RefResolutionChanged:
+        $ref: '#/components/messages/RefResolutionChanged'
+      DetailRetrievalChanged:
+        $ref: '#/components/messages/DetailRetrievalChanged'
+      LogRetrievalChanged:
+        $ref: '#/components/messages/LogRetrievalChanged'
+      EnrollmentSessionChanged:
+        $ref: '#/components/messages/EnrollmentSessionChanged'
+      DelegatedGrantChanged:
+        $ref: '#/components/messages/DelegatedGrantChanged'
+      StreamReset:
+        $ref: '#/components/messages/StreamReset'
+  webhookDelivery:
+    address: /{subscriber_path}
+    title: Webhook delivery (preview)
+    description: Not part of milestone 1. Published for review.
+    servers:
+    - $ref: '#/servers/subscriber'
+    x-status: PREVIEW
+    x-delivery-headers:
+      $ref: '#/components/schemas/WebhookHeaders'
+    parameters:
+      subscriber_path:
+        description: Path registered by the subscriber.
+    messages:
+      PipelineRunCreated:
+        $ref: '#/components/messages/PipelineRunCreated'
+      PipelineRunChanged:
+        $ref: '#/components/messages/PipelineRunChanged'
+      PipelineCreated:
+        $ref: '#/components/messages/PipelineCreated'
+      PipelineChanged:
+        $ref: '#/components/messages/PipelineChanged'
+      SourceRepositoryChanged:
+        $ref: '#/components/messages/SourceRepositoryChanged'
+      OperationCreated:
+        $ref: '#/components/messages/OperationCreated'
+      OperationChanged:
+        $ref: '#/components/messages/OperationChanged'
+      ComponentChanged:
+        $ref: '#/components/messages/ComponentChanged'
+      EnvironmentChanged:
+        $ref: '#/components/messages/EnvironmentChanged'
+      RefResolutionChanged:
+        $ref: '#/components/messages/RefResolutionChanged'
+      DetailRetrievalChanged:
+        $ref: '#/components/messages/DetailRetrievalChanged'
+      LogRetrievalChanged:
+        $ref: '#/components/messages/LogRetrievalChanged'
+      EnrollmentSessionChanged:
+        $ref: '#/components/messages/EnrollmentSessionChanged'
+      DelegatedGrantChanged:
+        $ref: '#/components/messages/DelegatedGrantChanged'
+      CatalogSnapshotChanged:
+        $ref: '#/components/messages/CatalogSnapshotChanged'
+      ProtectedChangeCreated:
+        $ref: '#/components/messages/ProtectedChangeCreated'
+      ProtectedChangeDecided:
+        $ref: '#/components/messages/ProtectedChangeDecided'
+      RoleAssignmentChanged:
+        $ref: '#/components/messages/RoleAssignmentChanged'
+operations:
+  sendStreamEvent:
+    action: send
+    channel:
+      $ref: '#/channels/eventStream'
+    summary: Send a change to an open stream
+    messages:
+    - $ref: '#/channels/eventStream/messages/PipelineRunCreated'
+    - $ref: '#/channels/eventStream/messages/PipelineRunChanged'
+    - $ref: '#/channels/eventStream/messages/PipelineCreated'
+    - $ref: '#/channels/eventStream/messages/PipelineChanged'
+    - $ref: '#/channels/eventStream/messages/SourceRepositoryChanged'
+    - $ref: '#/channels/eventStream/messages/OperationCreated'
+    - $ref: '#/channels/eventStream/messages/OperationChanged'
+    - $ref: '#/channels/eventStream/messages/ComponentChanged'
+    - $ref: '#/channels/eventStream/messages/EnvironmentChanged'
+    - $ref: '#/channels/eventStream/messages/RefResolutionChanged'
+    - $ref: '#/channels/eventStream/messages/DetailRetrievalChanged'
+    - $ref: '#/channels/eventStream/messages/LogRetrievalChanged'
+    - $ref: '#/channels/eventStream/messages/EnrollmentSessionChanged'
+    - $ref: '#/channels/eventStream/messages/DelegatedGrantChanged'
+    - $ref: '#/channels/eventStream/messages/StreamReset'
+    bindings:
+      http:
+        method: GET
+        bindingVersion: 0.3.0
+        query:
+          type: object
+          required:
+          - resource_id
+          properties:
+            resource_id:
+              type: array
+              minItems: 1
+              maxItems: 50
+              items:
+                type: string
+  sendWebhook:
+    action: send
+    channel:
+      $ref: '#/channels/webhookDelivery'
+    summary: Deliver an event to a subscriber
+    x-status: PREVIEW
+    traits:
+    - $ref: '#/components/operationTraits/signed'
+    messages:
+    - $ref: '#/channels/webhookDelivery/messages/PipelineRunCreated'
+    - $ref: '#/channels/webhookDelivery/messages/PipelineRunChanged'
+    - $ref: '#/channels/webhookDelivery/messages/PipelineCreated'
+    - $ref: '#/channels/webhookDelivery/messages/PipelineChanged'
+    - $ref: '#/channels/webhookDelivery/messages/SourceRepositoryChanged'
+    - $ref: '#/channels/webhookDelivery/messages/OperationCreated'
+    - $ref: '#/channels/webhookDelivery/messages/OperationChanged'
+    - $ref: '#/channels/webhookDelivery/messages/ComponentChanged'
+    - $ref: '#/channels/webhookDelivery/messages/EnvironmentChanged'
+    - $ref: '#/channels/webhookDelivery/messages/RefResolutionChanged'
+    - $ref: '#/channels/webhookDelivery/messages/DetailRetrievalChanged'
+    - $ref: '#/channels/webhookDelivery/messages/LogRetrievalChanged'
+    - $ref: '#/channels/webhookDelivery/messages/EnrollmentSessionChanged'
+    - $ref: '#/channels/webhookDelivery/messages/DelegatedGrantChanged'
+    - $ref: '#/channels/webhookDelivery/messages/CatalogSnapshotChanged'
+    - $ref: '#/channels/webhookDelivery/messages/ProtectedChangeCreated'
+    - $ref: '#/channels/webhookDelivery/messages/ProtectedChangeDecided'
+    - $ref: '#/channels/webhookDelivery/messages/RoleAssignmentChanged'
+components:
+  securitySchemes:
+    user_token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The same user token as the consumer API.
+  operationTraits:
+    signed:
+      description: Signed, retried with backoff and paused after repeated failure. Any 2xx response acknowledges
+        delivery.
+      bindings:
+        http:
+          method: POST
+          bindingVersion: 0.3.0
+  messages:
+    PipelineRunCreated:
+      name: platform-api.pipeline-run.created
+      title: platform-api.pipeline-run.created
+      summary: A run was created, or its status, conclusion or revision match changed
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.pipeline-run.created
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: PIPELINE_RUN
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.pipeline-run.created
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: PIPELINE_RUN
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/pipeline-runs/res_1
+    PipelineRunChanged:
+      name: platform-api.pipeline-run.changed
+      title: platform-api.pipeline-run.changed
+      summary: A run was created, or its status, conclusion or revision match changed
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.pipeline-run.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: PIPELINE_RUN
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.pipeline-run.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: PIPELINE_RUN
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/pipeline-runs/res_1
+    PipelineCreated:
+      name: platform-api.pipeline.created
+      title: platform-api.pipeline.created
+      summary: A pipeline was created, mapped, disabled or retired
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.pipeline.created
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: PIPELINE
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.pipeline.created
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: PIPELINE
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/pipelines/res_1
+    PipelineChanged:
+      name: platform-api.pipeline.changed
+      title: platform-api.pipeline.changed
+      summary: A pipeline was created, mapped, disabled or retired
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.pipeline.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: PIPELINE
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.pipeline.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: PIPELINE
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/pipelines/res_1
+    SourceRepositoryChanged:
+      name: platform-api.source-repository.changed
+      title: platform-api.source-repository.changed
+      summary: A repository was discovered, mapped or restricted
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.source-repository.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: SOURCE_REPOSITORY
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.source-repository.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: SOURCE_REPOSITORY
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/source-repositories/res_1
+    OperationCreated:
+      name: platform-api.operation.created
+      title: platform-api.operation.created
+      summary: A command was accepted or changed state
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.operation.created
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: OPERATION
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.operation.created
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: OPERATION
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/operations/res_1
+    OperationChanged:
+      name: platform-api.operation.changed
+      title: platform-api.operation.changed
+      summary: A command was accepted or changed state
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.operation.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: OPERATION
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.operation.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: OPERATION
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/operations/res_1
+    ComponentChanged:
+      name: platform-api.component.changed
+      title: platform-api.component.changed
+      summary: A catalog import changed a component
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.component.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: COMPONENT
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.component.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: COMPONENT
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/components/res_1
+    EnvironmentChanged:
+      name: platform-api.environment.changed
+      title: platform-api.environment.changed
+      summary: An environment was added or classified
+      contentType: application/cloudevents+json
+      x-visibility: ROLE
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.environment.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: ENVIRONMENT
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.environment.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: ENVIRONMENT
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/environments/res_1
+    RefResolutionChanged:
+      name: platform-api.ref-resolution.changed
+      title: platform-api.ref-resolution.changed
+      summary: A ref resolution finished or expired
+      contentType: application/cloudevents+json
+      x-visibility: OWNER
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.ref-resolution.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: REF_RESOLUTION
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.ref-resolution.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: REF_RESOLUTION
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/ref-resolutions/res_1
+    DetailRetrievalChanged:
+      name: platform-api.detail-retrieval.changed
+      title: platform-api.detail-retrieval.changed
+      summary: A detail retrieval finished or expired
+      contentType: application/cloudevents+json
+      x-visibility: OWNER
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.detail-retrieval.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: DETAIL_RETRIEVAL
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.detail-retrieval.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: DETAIL_RETRIEVAL
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/detail-retrievals/res_1
+    LogRetrievalChanged:
+      name: platform-api.log-retrieval.changed
+      title: platform-api.log-retrieval.changed
+      summary: More log output is available, or the retrieval ended
+      contentType: application/cloudevents+json
+      x-visibility: OWNER
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.log-retrieval.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: LOG_RETRIEVAL
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.log-retrieval.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: LOG_RETRIEVAL
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/log-retrievals/res_1
+    EnrollmentSessionChanged:
+      name: platform-api.enrollment-session.changed
+      title: platform-api.enrollment-session.changed
+      summary: An account connection finished, failed or expired
+      contentType: application/cloudevents+json
+      x-visibility: OWNER
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.enrollment-session.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: ENROLLMENT_SESSION
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.enrollment-session.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: ENROLLMENT_SESSION
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/enrollment-sessions/res_1
+    DelegatedGrantChanged:
+      name: platform-api.delegated-grant.changed
+      title: platform-api.delegated-grant.changed
+      summary: A connected account needs attention or was revoked
+      contentType: application/cloudevents+json
+      x-visibility: OWNER
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.delegated-grant.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: DELEGATED_GRANT
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.delegated-grant.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: DELEGATED_GRANT
+            resource_id: res_1
+            resource_url: https://platform-api.example.com/delegated-grants/res_1
+    CatalogSnapshotChanged:
+      name: platform-api.catalog-snapshot.changed
+      title: platform-api.catalog-snapshot.changed
+      summary: A catalog snapshot was validated, activated or held
+      contentType: application/cloudevents+json
+      x-visibility: ADMIN
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.catalog-snapshot.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: CATALOG_SNAPSHOT
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.catalog-snapshot.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: CATALOG_SNAPSHOT
+            resource_id: res_1
+            resource_url: https://platform-admin.example.com/catalog-snapshots/res_1
+    ProtectedChangeCreated:
+      name: platform-api.protected-change.created
+      title: platform-api.protected-change.created
+      summary: A change needs a decision, or one was made
+      contentType: application/cloudevents+json
+      x-visibility: ADMIN
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.protected-change.created
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: PROTECTED_CHANGE
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.protected-change.created
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: PROTECTED_CHANGE
+            resource_id: res_1
+            resource_url: https://platform-admin.example.com/protected-changes/res_1
+    ProtectedChangeDecided:
+      name: platform-api.protected-change.decided
+      title: platform-api.protected-change.decided
+      summary: A change needs a decision, or one was made
+      contentType: application/cloudevents+json
+      x-visibility: ADMIN
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.protected-change.decided
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: PROTECTED_CHANGE
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.protected-change.decided
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: PROTECTED_CHANGE
+            resource_id: res_1
+            resource_url: https://platform-admin.example.com/protected-changes/res_1
+    RoleAssignmentChanged:
+      name: platform-api.role-assignment.changed
+      title: platform-api.role-assignment.changed
+      summary: An assignment was created, suspended, changed or removed
+      contentType: application/cloudevents+json
+      x-visibility: ADMIN
+      payload:
+        allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            type:
+              const: platform-api.role-assignment.changed
+            data:
+              type: object
+              properties:
+                resource_kind:
+                  const: ROLE_ASSIGNMENT
+      examples:
+      - name: example
+        payload:
+          specversion: '1.0'
+          id: evt_1
+          source: https://platform-api.example.com
+          type: platform-api.role-assignment.changed
+          subject: res_1
+          time: '2026-12-26T14:07:00Z'
+          datacontenttype: application/json
+          sequence: '7'
+          tenantid: ten_payments
+          data:
+            resource_kind: ROLE_ASSIGNMENT
+            resource_id: res_1
+            resource_url: https://platform-admin.example.com/role-assignments/res_1
+    StreamReset:
+      name: reset
+      title: Stream reset
+      summary: Continuity was lost. Read every watched resource again.
+      contentType: application/json
+      payload:
+        type: object
+        required:
+        - reason
+        properties:
+          reason:
+            type: string
+            x-extensible-enum:
+            - CURSOR_EXPIRED
+            - ACCESS_CHANGED
+      examples:
+      - name: example
+        payload:
+          reason: CURSOR_EXPIRED
+  schemas:
+    Event:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - time
+      - datacontenttype
+      - sequence
+      - tenantid
+      - data
+      properties:
+        specversion:
+          type: string
+          const: '1.0'
+        id:
+          type: string
+          maxLength: 1024
+          description: Deduplicate by source and id.
+        source:
+          type: string
+          maxLength: 1024
+          description: Installation that produced the event.
+          format: uri-reference
+        type:
+          type: string
+          x-extensible-enum:
+          - platform-api.pipeline-run.created
+          - platform-api.pipeline-run.changed
+          - platform-api.pipeline.created
+          - platform-api.pipeline.changed
+          - platform-api.source-repository.changed
+          - platform-api.operation.created
+          - platform-api.operation.changed
+          - platform-api.component.changed
+          - platform-api.environment.changed
+          - platform-api.ref-resolution.changed
+          - platform-api.detail-retrieval.changed
+          - platform-api.log-retrieval.changed
+          - platform-api.enrollment-session.changed
+          - platform-api.delegated-grant.changed
+          - platform-api.catalog-snapshot.changed
+          - platform-api.protected-change.created
+          - platform-api.protected-change.decided
+          - platform-api.role-assignment.changed
+        subject:
+          type: string
+          maxLength: 1024
+          description: Resource ID.
+        time:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+          maxLength: 1024
+          format: uri
+        sequence:
+          type: string
+          maxLength: 1024
+          description: Per-resource position, as a decimal string.
+          pattern: ^[0-9]+$
+        tenantid:
+          type: string
+          maxLength: 1024
+          description: Tenant that owns the resource.
+        flowid:
+          type: string
+          maxLength: 1024
+          description: X-Flow-ID of the request that caused the change.
+        data:
+          type: object
+          required:
+          - resource_kind
+          - resource_id
+          - resource_url
+          properties:
+            resource_kind:
+              type: string
+              x-extensible-enum:
+              - PIPELINE_RUN
+              - PIPELINE
+              - SOURCE_REPOSITORY
+              - OPERATION
+              - COMPONENT
+              - ENVIRONMENT
+              - REF_RESOLUTION
+              - DETAIL_RETRIEVAL
+              - LOG_RETRIEVAL
+              - ENROLLMENT_SESSION
+              - DELEGATED_GRANT
+              - CATALOG_SNAPSHOT
+              - PROTECTED_CHANGE
+              - ROLE_ASSIGNMENT
+            resource_id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the resource.
+            resource_url:
+              type: string
+              format: uri
+              maxLength: 2048
+              description: Read this for current state.
+            component_id:
+              type:
+              - string
+              - 'null'
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the component.
+      description: CloudEvents 1.0 in structured JSON form. sequence, tenantid and flowid are extension attributes.
+        An event says that a resource changed and carries no state.
+    WebhookHeaders:
+      type: object
+      required:
+      - webhook-id
+      - webhook-timestamp
+      - webhook-signature
+      properties:
+        webhook-id:
+          type: string
+          maxLength: 1024
+          description: Event ID. Deduplicate on it.
+        webhook-timestamp:
+          type: string
+          maxLength: 1024
+          description: Unix seconds. Reject old values.
+          pattern: ^[0-9]+$
+        webhook-signature:
+          type: string
+          maxLength: 1024
+          description: Space-separated v1 HMAC-SHA256 signatures over id.timestamp.body. More than one is sent during
+            key rotation.

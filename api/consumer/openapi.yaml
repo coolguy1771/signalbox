@@ -1,0 +1,4162 @@
+openapi: 3.2.0
+$self: https://specs.platform-api.example.com/openapi.yaml
+info:
+  title: 'Provider-neutral platform API: consumer'
+  version: 1.0.0-alpha.1
+  description: Milestone 1 API for developer portals, CLIs and automation. Lists contain BASIC tier fields. DETAIL
+    and CONTENT are retrieved separately. Status values can grow, so treat an unknown value as UNKNOWN.
+  x-api-id: 5f1c1f0a-7f0e-4a55-9a53-0b6f0d1c1a01
+  x-audience: company-internal
+  license:
+    name: Apache-2.0 (proposed)
+    identifier: Apache-2.0
+  contact:
+    name: Platform API maintainers
+    url: https://platform-api.example.com/maintainers
+servers:
+- url: https://platform-api.example.com
+tags:
+- name: Delivery
+  summary: Delivery
+  description: Source control, CI and the work they start
+  kind: nav
+- name: Personal
+  summary: Personal
+  description: The caller's own identity and accounts
+  kind: nav
+- name: Identity
+  summary: Identity
+  description: The signed-in principal
+  kind: nav
+  parent: Personal
+- name: Catalog
+  summary: Catalog
+  description: Teams, applications, components and environments
+  kind: nav
+- name: Source control
+  summary: Source control
+  description: Repositories, commits and ref resolution
+  kind: nav
+  parent: Delivery
+- name: CI
+  summary: CI
+  description: Pipelines, runs and their inputs
+  kind: nav
+  parent: Delivery
+- name: Details and logs
+  summary: Details and logs
+  description: Provider-confirmed details and log content
+  kind: nav
+  parent: Delivery
+- name: Operations
+  summary: Operations
+  description: Commands and their outcomes
+  kind: nav
+  parent: Delivery
+- name: Connected accounts
+  summary: Connected accounts
+  description: Provider accounts that act for a user
+  kind: nav
+  parent: Personal
+- name: Portal support
+  summary: Portal support
+  description: Action availability and search
+  kind: nav
+- name: Events
+  summary: Events
+  description: Change feed and live stream
+  kind: nav
+paths:
+  /principals/me:
+    get:
+      operationId: getCurrentPrincipal
+      tags:
+      - Identity
+      summary: Get the signed-in principal
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Principal'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /teams:
+    get:
+      operationId: listTeams
+      tags:
+      - Catalog
+      summary: List teams
+      x-required-permission: catalog.teams.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /applications:
+    get:
+      operationId: listApplications
+      tags:
+      - Catalog
+      summary: List applications
+      x-required-permission: catalog.applications.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /applications/{application_id}:
+    get:
+      operationId: getApplication
+      tags:
+      - Catalog
+      summary: Get an application
+      x-required-permission: catalog.applications.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: application_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Application'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /components:
+    get:
+      operationId: listComponents
+      tags:
+      - Catalog
+      summary: List components
+      x-required-permission: catalog.components.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: application_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: owner_team_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: lifecycle
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - EXPERIMENTAL
+          - PRODUCTION
+          - DEPRECATED
+          - RETIRED
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /components/{component_id}:
+    get:
+      operationId: getComponent
+      tags:
+      - Catalog
+      summary: Get a component
+      x-required-permission: catalog.components.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: component_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /component-summaries/{component_id}:
+    get:
+      operationId: getComponentSummary
+      tags:
+      - Catalog
+      summary: Get everything a component page needs
+      description: Each section is authorized separately. One failed provider degrades one section.
+      x-required-permission: catalog.components.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: component_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentSummary'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /environments:
+    get:
+      operationId: listEnvironments
+      tags:
+      - Catalog
+      summary: List environments
+      x-required-permission: catalog.environments.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnvironmentList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /source-repositories:
+    get:
+      operationId: listSourceRepositories
+      tags:
+      - Source control
+      summary: List repositories
+      x-required-permission: scm.source-repositories.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: component_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceRepositoryList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /source-repositories/{repository_id}:
+    get:
+      operationId: getSourceRepository
+      tags:
+      - Source control
+      summary: Get a repository
+      x-required-permission: scm.source-repositories.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: repository_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceRepository'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /commits:
+    get:
+      operationId: listCommits
+      tags:
+      - Source control
+      summary: List commits in a repository
+      x-required-permission: scm.commits.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: repository_id
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+      - name: sha
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /commits/{commit_id}:
+    get:
+      operationId: getCommit
+      tags:
+      - Source control
+      summary: Get a commit
+      x-required-permission: scm.commits.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: commit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Commit'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /ref-resolutions:
+    post:
+      operationId: createRefResolution
+      tags:
+      - Source control
+      summary: Resolve a branch or tag to a commit
+      description: 'Runs on a worker, so poll the returned resource. A branch can move after it is resolved.
+
+
+        Problem codes: DELEGATION_REQUIRED, INSTANCE_UNAVAILABLE.'
+      x-required-permission: scm.commits.read-detail
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefResolutionRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefResolution'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /ref-resolutions/{ref_resolution_id}:
+    get:
+      operationId: getRefResolution
+      tags:
+      - Source control
+      summary: Get a ref resolution
+      x-required-permission: scm.commits.read-detail
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: ref_resolution_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefResolution'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipelines:
+    get:
+      operationId: listPipelines
+      tags:
+      - CI
+      summary: List pipelines
+      x-required-permission: ci.pipelines.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: component_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: environment_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createPipeline
+      tags:
+      - CI
+      summary: Create a pipeline on the instance selected by routing
+      description: 'Problem codes: AMBIGUOUS_BINDING, NO_BINDING, PLACEMENT_CONSTRAINT, CAPABILITY_UNSUPPORTED,
+        DELEGATION_REQUIRED, IDENTITY_MODE_NOT_ALLOWED, ENVIRONMENT_UNCLASSIFIED, IDEMPOTENCY_CONFLICT.'
+      x-required-permission: ci.pipelines.create
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PipelineCreate'
+            examples:
+              default:
+                value:
+                  display_name: Billing build
+                  component_id: comp_billing
+                  environment_id: env_prod
+                  repository_id: repo_billing
+                  definition_path: ci/Jenkinsfile
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipelines/{pipeline_id}:
+    get:
+      operationId: getPipeline
+      tags:
+      - CI
+      summary: Get a pipeline
+      x-required-permission: ci.pipelines.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: pipeline_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipelines/{pipeline_id}/input-schema:
+    get:
+      operationId: getPipelineInputSchema
+      tags:
+      - CI
+      summary: Get the form schema for a pipeline
+      description: Returns 404 with code INPUT_SCHEMA_UNKNOWN when the adapter cannot discover inputs.
+      x-required-permission: ci.pipeline-runs.create
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: pipeline_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineInputSchema'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipeline-runs:
+    get:
+      operationId: listPipelineRuns
+      tags:
+      - CI
+      summary: List runs across providers
+      x-required-permission: ci.pipeline-runs.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: application_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: component_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: pipeline_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      - name: revision
+        in: query
+        required: false
+        schema:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - COMPLETED
+          - UNKNOWN
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - -created_at
+          - created_at
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineRunList'
+              examples:
+                default:
+                  value:
+                    self: https://platform-api.example.com/pipeline-runs?component_id=comp_billing
+                    items: []
+                    coverage:
+                      status: STALE
+                      observed_at: '2026-12-26T14:00:00Z'
+                      sources:
+                      - instance_id: inst_jenkins_east
+                        status: STALE
+                        observed_at: '2026-12-26T14:00:00Z'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    post:
+      operationId: createPipelineRun
+      tags:
+      - CI
+      summary: Start a run
+      description: 'The run and its operation are stored before dispatch. The run always uses the instance that
+        owns the pipeline.
+
+
+        Problem codes: REVISION_NOT_PINNABLE, INPUT_SCHEMA_CHANGED, INPUT_INVALID, DELEGATION_REQUIRED, IDENTITY_MODE_NOT_ALLOWED,
+        ENVIRONMENT_UNCLASSIFIED, IDEMPOTENCY_CONFLICT.'
+      x-required-permission: ci.pipeline-runs.create
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PipelineRunCreate'
+            examples:
+              default:
+                value:
+                  pipeline_id: pipe_billing
+                  ref: refs/heads/main
+                  revision: 80a95b41e939fdfe914dc62aa76f58d01c4d6751
+                  revision_policy: VERIFY
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineRun'
+              examples:
+                default:
+                  value:
+                    id: run_72
+                    object: PIPELINE_RUN
+                    pipeline_id: pipe_billing
+                    component_id: comp_billing
+                    status: QUEUED
+                    conclusion: null
+                    attempt: 1
+                    requested_revision: 80a95b41e939fdfe914dc62aa76f58d01c4d6751
+                    actual_revision: null
+                    revision_match: PENDING
+                    origin: PLATFORM
+                    execution_identity:
+                      mode: USER_ENROLLED_TOKEN
+                    operation_id: op_72
+                    source: null
+                    created_at: '2026-12-26T14:05:00Z'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipeline-runs/{pipeline_run_id}:
+    get:
+      operationId: getPipelineRun
+      tags:
+      - CI
+      summary: Get a run
+      x-required-permission: ci.pipeline-runs.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: pipeline_run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineRun'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipeline-runs/{pipeline_run_id}/cancellations:
+    post:
+      operationId: createPipelineRunCancellation
+      tags:
+      - CI
+      summary: Stop a run in the provider
+      description: 'Problem codes: RUN_ALREADY_COMPLETED, CAPABILITY_UNSUPPORTED.'
+      x-required-permission: ci.pipeline-runs.cancel
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - name: pipeline_run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineRunCancellation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /pipeline-runs/{pipeline_run_id}/cancellations/{cancellation_id}:
+    get:
+      operationId: getPipelineRunCancellation
+      tags:
+      - CI
+      summary: Get a cancellation
+      x-required-permission: ci.pipeline-runs.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: pipeline_run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - name: cancellation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineRunCancellation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /detail-retrievals:
+    post:
+      operationId: createDetailRetrieval
+      tags:
+      - Details and logs
+      summary: Retrieve DETAIL tier fields
+      description: Needs the read-detail permission for the resource kind and confirmation from the provider. A
+        recent confirmation can return AVAILABLE immediately. Only the creator can read the result.
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetailRetrievalRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailRetrieval'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /detail-retrievals/{detail_retrieval_id}:
+    get:
+      operationId: getDetailRetrieval
+      tags:
+      - Details and logs
+      summary: Get a detail retrieval
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: detail_retrieval_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailRetrieval'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /log-retrievals:
+    post:
+      operationId: createLogRetrieval
+      tags:
+      - Details and logs
+      summary: Retrieve a run log
+      description: With follow, one retrieval keeps growing until the run ends or a time limit passes. Request new
+        bytes with Range. Only the creator can read the result.
+      x-required-permission: ci.logs.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogRetrievalRequest'
+            examples:
+              default:
+                value:
+                  pipeline_run_id: run_72
+                  follow: true
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogRetrieval'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /log-retrievals/{log_retrieval_id}:
+    get:
+      operationId: getLogRetrieval
+      tags:
+      - Details and logs
+      summary: Get a log retrieval
+      description: Each read rechecks access before it returns a new download URL.
+      x-required-permission: ci.logs.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: log_retrieval_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogRetrieval'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /operations:
+    get:
+      operationId: listOperations
+      tags:
+      - Operations
+      summary: List operations
+      description: Everyone can list their own operations with requested_by=me.
+      x-required-permission: platform.operations.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: requested_by
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 1024
+          description: Principal ID, or me.
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - AWAITING_APPROVAL
+          - AWAITING_CREDENTIAL
+          - PAUSED
+          - QUEUED
+          - RUNNING
+          - RECONCILING
+          - NEEDS_OPERATOR
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - REJECTED
+          - EXPIRED
+          - PARTIALLY_SUCCEEDED
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /operations/{operation_id}:
+    get:
+      operationId: getOperation
+      tags:
+      - Operations
+      summary: Get an operation
+      x-required-permission: platform.operations.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /operations/{operation_id}/cancellations:
+    post:
+      operationId: createOperationCancellation
+      tags:
+      - Operations
+      summary: Cancel a command before submission
+      description: 'Problem codes: OPERATION_ALREADY_SUBMITTED.'
+      x-required-permission: platform.operations.cancel
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationCancellation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /operations/{operation_id}/cancellations/{cancellation_id}:
+    get:
+      operationId: getOperationCancellation
+      tags:
+      - Operations
+      summary: Get an operation cancellation
+      x-required-permission: platform.operations.read
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - name: cancellation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationCancellation'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /connectable-instances:
+    get:
+      operationId: listConnectableInstances
+      tags:
+      - Connected accounts
+      summary: List instances the user can connect
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectableInstanceList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /enrollment-sessions:
+    post:
+      operationId: createEnrollmentSession
+      tags:
+      - Connected accounts
+      summary: Start connecting a provider account
+      description: 'Open enrollment_url in the user''s browser. Service principals cannot use this operation.
+
+
+        Problem codes: RETURN_URL_NOT_ALLOWED, METHOD_NOT_ENABLED.'
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollmentSessionRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentSession'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '409':
+          $ref: '#/components/responses/Problem409'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /enrollment-sessions/{enrollment_session_id}:
+    get:
+      operationId: getEnrollmentSession
+      tags:
+      - Connected accounts
+      summary: Get an enrollment session
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: enrollment_session_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentSession'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /delegated-grants:
+    get:
+      operationId: listDelegatedGrants
+      tags:
+      - Connected accounts
+      summary: List the caller's connected accounts
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: instance_id
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegatedGrantList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /delegated-grants/{grant_id}:
+    get:
+      operationId: getDelegatedGrant
+      tags:
+      - Connected accounts
+      summary: Get a connected account
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - name: grant_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegatedGrant'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    patch:
+      operationId: updateDelegatedGrant
+      tags:
+      - Connected accounts
+      summary: Make a connected account the default for its instance
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - name: grant_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/DelegatedGrantPatch'
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegatedGrant'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+    delete:
+      operationId: revokeDelegatedGrant
+      tags:
+      - Connected accounts
+      summary: Disconnect a provider account
+      description: Deletes the vaulted credential and cancels work that has not been submitted. The record remains
+        with state REVOKED.
+      security:
+      - user_token:
+        - platform.write
+      parameters:
+      - name: grant_id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 128
+        description: Opaque resource ID.
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: No content
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '404':
+          $ref: '#/components/responses/Problem404'
+        '412':
+          $ref: '#/components/responses/Problem412'
+        '428':
+          $ref: '#/components/responses/Problem428'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /action-evaluations:
+    post:
+      operationId: evaluateAction
+      tags:
+      - Portal support
+      summary: Check whether an action is available
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActionEvaluationRequest'
+            examples:
+              default:
+                value:
+                  capability: ci.pipeline-runs.create
+                  target:
+                    kind: PIPELINE
+                    id: pipe_billing
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionEvaluation'
+              examples:
+                default:
+                  value:
+                    capability: ci.pipeline-runs.create
+                    outcome: NEEDS_ENROLLMENT
+                    reason_code: DELEGATION_REQUIRED
+                    instance_id: inst_jenkins_east
+                    execution_identity_mode: null
+                    approval_required: false
+                    evaluated_at: '2026-12-26T14:05:00Z'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '422':
+          $ref: '#/components/responses/Problem422'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /search-results:
+    get:
+      operationId: search
+      tags:
+      - Portal support
+      summary: Search BASIC fields of visible resources
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 2
+      - name: kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - COMPONENT
+          - APPLICATION
+          - SOURCE_REPOSITORY
+          - PIPELINE
+          - PIPELINE_RUN
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResultList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /events:
+    get:
+      operationId: listEvents
+      tags:
+      - Events
+      summary: Read the event feed
+      description: CloudEvents, at least once. Ordered per resource only. The AsyncAPI document lists every event
+        type.
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: resource_kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PIPELINE_RUN
+          - PIPELINE
+          - SOURCE_REPOSITORY
+          - OPERATION
+          - COMPONENT
+          - ENVIRONMENT
+          - REF_RESOLUTION
+          - DETAIL_RETRIEVAL
+          - LOG_RETRIEVAL
+          - ENROLLMENT_SESSION
+          - DELEGATED_GRANT
+          - CATALOG_SNAPSHOT
+          - PROTECTED_CHANGE
+          - ROLE_ASSIGNMENT
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - platform-api.pipeline-run.created
+          - platform-api.pipeline-run.changed
+          - platform-api.pipeline.created
+          - platform-api.pipeline.changed
+          - platform-api.source-repository.changed
+          - platform-api.operation.created
+          - platform-api.operation.changed
+          - platform-api.component.changed
+          - platform-api.environment.changed
+          - platform-api.ref-resolution.changed
+          - platform-api.detail-retrieval.changed
+          - platform-api.log-retrieval.changed
+          - platform-api.enrollment-session.changed
+          - platform-api.delegated-grant.changed
+          - platform-api.catalog-snapshot.changed
+          - platform-api.protected-change.created
+          - platform-api.protected-change.decided
+          - platform-api.role-assignment.changed
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventList'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+  /event-streams:
+    get:
+      operationId: streamEvents
+      tags:
+      - Events
+      summary: Stream changes for specific resources
+      description: The AsyncAPI document describes the messages. Comment lines are heartbeats. Access is rechecked
+        while the stream is open.
+      security:
+      - user_token:
+        - platform.read
+      parameters:
+      - $ref: '#/components/parameters/FlowId'
+      - name: resource_id
+        in: query
+        required: true
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the resource.
+          minItems: 1
+          maxItems: 50
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Success
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            text/event-stream:
+              itemSchema:
+                $ref: '#/components/schemas/ServerSentEvent'
+        '400':
+          $ref: '#/components/responses/Problem400'
+        '401':
+          $ref: '#/components/responses/Problem401'
+        '403':
+          $ref: '#/components/responses/Problem403'
+        '429':
+          $ref: '#/components/responses/Problem429'
+        '503':
+          $ref: '#/components/responses/Problem503'
+components:
+  securitySchemes:
+    user_token:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived token naming the subject, the acting client and exactly one tenant.
+  parameters:
+    FlowId:
+      name: X-Flow-ID
+      in: header
+      required: false
+      schema:
+        type: string
+        maxLength: 128
+      description: Propagated through operations and events.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+      description: Scoped to tenant, principal and operation. Reuse it for every retry of the same request.
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        maxLength: 128
+      description: ETag of the revision being changed.
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        maxLength: 2048
+      description: Opaque. Bound to filters, sort, tenant and access context.
+  headers:
+    RequestId:
+      description: Unique per attempt.
+      schema:
+        type: string
+    ETag:
+      description: Current revision.
+      schema:
+        type: string
+    Location:
+      description: Absolute URL of the created resource.
+      schema:
+        type: string
+        format: uri
+  responses:
+    Problem400:
+      description: Malformed request or missing Idempotency-Key
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem401:
+      description: Missing or invalid token
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem403:
+      description: Denied. Codes include PERMISSION_DENIED, DELEGATION_REQUIRED and IDENTITY_MODE_NOT_ALLOWED
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem404:
+      description: Absent, or hidden from this caller
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem409:
+      description: Conflict with current state
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem412:
+      description: If-Match does not match the current revision
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem422:
+      description: Valid syntax that cannot be fulfilled
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem428:
+      description: If-Match is required
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem429:
+      description: Throttled
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Problem503:
+      description: Temporarily unavailable
+      headers:
+        Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ActionEvaluation:
+      type: object
+      required:
+      - capability
+      - outcome
+      - approval_required
+      - evaluated_at
+      properties:
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        outcome:
+          type: string
+          x-extensible-enum:
+          - ALLOWED
+          - NEEDS_ENROLLMENT
+          - DENIED
+          - UNSUPPORTED
+          - UNAVAILABLE
+        reason_code:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        instance_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        execution_identity_mode:
+          type:
+          - string
+          - 'null'
+          x-extensible-enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+          - SERVICE
+          - AUTOMATION
+        approval_required:
+          type: boolean
+        evaluated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+      description: Advice only. A write repeats every check.
+    ActionEvaluationRequest:
+      type: object
+      required:
+      - capability
+      - target
+      properties:
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        target:
+          type: object
+          required:
+          - kind
+          - id
+          properties:
+            kind:
+              type: string
+              enum:
+              - COMPONENT
+              - SOURCE_REPOSITORY
+              - PIPELINE
+              - PIPELINE_RUN
+            id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the target.
+            environment_id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the environment.
+          additionalProperties: false
+      additionalProperties: false
+    Application:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the application.
+        object:
+          type: string
+          const: APPLICATION
+        display_name:
+          type: string
+          maxLength: 1024
+        description:
+          type: string
+          maxLength: 1024
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    ApplicationList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Application'
+          maxItems: 100
+    Commit:
+      type: object
+      required:
+      - id
+      - object
+      - repository_id
+      - sha
+      - committed_at
+      - source
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the commit.
+        object:
+          type: string
+          const: COMMIT
+        repository_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+        sha:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        committed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        source:
+          $ref: '#/components/schemas/NativeSource'
+    CommitList:
+      type: object
+      required:
+      - self
+      - items
+      - coverage
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Commit'
+          maxItems: 100
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+    Component:
+      type: object
+      required:
+      - id
+      - object
+      - application_id
+      - owner_team_id
+      - display_name
+      - lifecycle
+      - catalog_revision
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        object:
+          type: string
+          const: COMPONENT
+        application_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the application.
+        owner_team_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the team.
+        display_name:
+          type: string
+          maxLength: 1024
+        description:
+          type: string
+          maxLength: 1024
+        lifecycle:
+          type: string
+          x-extensible-enum:
+          - EXPERIMENTAL
+          - PRODUCTION
+          - DEPRECATED
+          - RETIRED
+        catalog_revision:
+          type: string
+          maxLength: 1024
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    ComponentList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Component'
+          maxItems: 100
+    ComponentSummary:
+      type: object
+      required:
+      - component_id
+      - generated_at
+      - sections
+      properties:
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        generated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        sections:
+          type: object
+          required:
+          - source_control
+          - ci
+          - cd
+          - release
+          - infrastructure
+          - artifacts
+          properties:
+            source_control:
+              $ref: '#/components/schemas/SummarySection'
+            ci:
+              $ref: '#/components/schemas/SummarySection'
+            cd:
+              $ref: '#/components/schemas/SummarySection'
+            release:
+              $ref: '#/components/schemas/SummarySection'
+            infrastructure:
+              $ref: '#/components/schemas/SummarySection'
+            artifacts:
+              $ref: '#/components/schemas/SummarySection'
+    ConnectableInstance:
+      type: object
+      required:
+      - instance_id
+      - display_name
+      - implementation_id
+      - methods
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        display_name:
+          type: string
+          maxLength: 1024
+        implementation_id:
+          type: string
+          maxLength: 1024
+        methods:
+          type: array
+          items:
+            type: string
+            x-extensible-enum:
+            - USER_OAUTH
+            - USER_OIDC
+            - USER_ENROLLED_TOKEN
+          maxItems: 1000
+          description: Enabled user methods, in operator order.
+    ConnectableInstanceList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectableInstance'
+          maxItems: 100
+    Coverage:
+      type: object
+      required:
+      - status
+      - sources
+      properties:
+        status:
+          type: string
+          x-extensible-enum:
+          - COMPLETE
+          - STALE
+          - PARTIAL
+        observed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+        sources:
+          type: array
+          items:
+            type: object
+            required:
+            - instance_id
+            - status
+            properties:
+              instance_id:
+                type: string
+                minLength: 1
+                maxLength: 128
+                description: Opaque ID of the provider instance.
+              status:
+                type: string
+                x-extensible-enum:
+                - COMPLETE
+                - STALE
+                - PARTIAL
+              observed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+                description: UTC, RFC 3339.
+          maxItems: 1000
+      description: Covers authorized sources only. An empty list without COMPLETE coverage does not prove absence.
+    DelegatedGrant:
+      type: object
+      required:
+      - id
+      - object
+      - instance_id
+      - method
+      - provider_account
+      - state
+      - is_default
+      - created_at
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the grant.
+        object:
+          type: string
+          const: DELEGATED_GRANT
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        method:
+          type: string
+          x-extensible-enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+        provider_account:
+          type: string
+          maxLength: 1024
+        state:
+          type: string
+          x-extensible-enum:
+          - ACTIVE
+          - REAUTH_REQUIRED
+          - SUSPENDED
+          - REVOKED
+        is_default:
+          type: boolean
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    DelegatedGrantList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegatedGrant'
+          maxItems: 100
+    DelegatedGrantPatch:
+      type: object
+      required:
+      - is_default
+      properties:
+        is_default:
+          type: boolean
+          const: true
+      additionalProperties: false
+    DetailRetrieval:
+      type: object
+      required:
+      - id
+      - object
+      - resource_kind
+      - resource_id
+      - status
+      - created_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the detail retrieval.
+        object:
+          type: string
+          const: DETAIL_RETRIEVAL
+        resource_kind:
+          type: string
+          x-extensible-enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+          - PIPELINE_RUN
+          - COMMIT
+        resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        status:
+          $ref: '#/components/schemas/RetrievalStatus'
+        access_basis:
+          type:
+          - string
+          - 'null'
+          x-extensible-enum:
+          - PROVIDER_CONFIRMED
+          - PLATFORM_ROLE
+          - NAMED_EXCEPTION
+        failure_code:
+          type:
+          - string
+          - 'null'
+          x-extensible-enum:
+          - ACCESS_NOT_CONFIRMED
+          - DELEGATION_REQUIRED
+          - CONFIRMATION_UNSUPPORTED
+          - INSTANCE_UNAVAILABLE
+          - TIMED_OUT
+        detail:
+          oneOf:
+          - $ref: '#/components/schemas/ResourceDetail'
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    DetailRetrievalRequest:
+      type: object
+      required:
+      - resource_kind
+      - resource_id
+      properties:
+        resource_kind:
+          type: string
+          enum:
+          - SOURCE_REPOSITORY
+          - PIPELINE
+          - PIPELINE_RUN
+          - COMMIT
+        resource_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+      additionalProperties: false
+    EnrollmentSession:
+      type: object
+      required:
+      - id
+      - object
+      - instance_id
+      - status
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the enrollment session.
+        object:
+          type: string
+          const: ENROLLMENT_SESSION
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        status:
+          type: string
+          x-extensible-enum:
+          - PENDING
+          - COMPLETED
+          - FAILED
+          - EXPIRED
+        enrollment_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          maxLength: 2048
+          description: Single use, on the credential gateway. Returned only at creation.
+        grant_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the grant.
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    EnrollmentSessionRequest:
+      type: object
+      required:
+      - instance_id
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        method:
+          type: string
+          enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+        return_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Must match the operator allowlist.
+      additionalProperties: false
+    Environment:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - classification
+      - revision
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        object:
+          type: string
+          const: ENVIRONMENT
+        display_name:
+          type: string
+          maxLength: 1024
+        region:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        classification:
+          type: string
+          x-extensible-enum:
+          - UNCLASSIFIED
+          - NON_PRODUCTION
+          - PRODUCTION
+        revision:
+          type: string
+          maxLength: 128
+          description: Revision, also returned as the ETag.
+    EnvironmentList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Environment'
+          maxItems: 100
+    Event:
+      type: object
+      required:
+      - specversion
+      - id
+      - source
+      - type
+      - subject
+      - time
+      - datacontenttype
+      - sequence
+      - tenantid
+      - data
+      properties:
+        specversion:
+          type: string
+          const: '1.0'
+        id:
+          type: string
+          maxLength: 1024
+          description: Deduplicate by source and id.
+        source:
+          type: string
+          maxLength: 1024
+          description: Installation that produced the event.
+          format: uri-reference
+        type:
+          type: string
+          x-extensible-enum:
+          - platform-api.pipeline-run.created
+          - platform-api.pipeline-run.changed
+          - platform-api.pipeline.created
+          - platform-api.pipeline.changed
+          - platform-api.source-repository.changed
+          - platform-api.operation.created
+          - platform-api.operation.changed
+          - platform-api.component.changed
+          - platform-api.environment.changed
+          - platform-api.ref-resolution.changed
+          - platform-api.detail-retrieval.changed
+          - platform-api.log-retrieval.changed
+          - platform-api.enrollment-session.changed
+          - platform-api.delegated-grant.changed
+          - platform-api.catalog-snapshot.changed
+          - platform-api.protected-change.created
+          - platform-api.protected-change.decided
+          - platform-api.role-assignment.changed
+        subject:
+          type: string
+          maxLength: 1024
+          description: Resource ID.
+        time:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        datacontenttype:
+          type: string
+          const: application/json
+        dataschema:
+          type: string
+          maxLength: 1024
+          format: uri
+        sequence:
+          type: string
+          maxLength: 1024
+          description: Per-resource position, as a decimal string.
+          pattern: ^[0-9]+$
+        tenantid:
+          type: string
+          maxLength: 1024
+          description: Tenant that owns the resource.
+        flowid:
+          type: string
+          maxLength: 1024
+          description: X-Flow-ID of the request that caused the change.
+        data:
+          type: object
+          required:
+          - resource_kind
+          - resource_id
+          - resource_url
+          properties:
+            resource_kind:
+              type: string
+              x-extensible-enum:
+              - PIPELINE_RUN
+              - PIPELINE
+              - SOURCE_REPOSITORY
+              - OPERATION
+              - COMPONENT
+              - ENVIRONMENT
+              - REF_RESOLUTION
+              - DETAIL_RETRIEVAL
+              - LOG_RETRIEVAL
+              - ENROLLMENT_SESSION
+              - DELEGATED_GRANT
+              - CATALOG_SNAPSHOT
+              - PROTECTED_CHANGE
+              - ROLE_ASSIGNMENT
+            resource_id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the resource.
+            resource_url:
+              type: string
+              format: uri
+              maxLength: 2048
+              description: Read this for current state.
+            component_id:
+              type:
+              - string
+              - 'null'
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the component.
+      description: CloudEvents 1.0 in structured JSON form. sequence, tenantid and flowid are extension attributes.
+        An event says that a resource changed and carries no state.
+    EventList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+          maxItems: 100
+    ExecutionIdentity:
+      type: object
+      required:
+      - mode
+      properties:
+        mode:
+          type: string
+          x-extensible-enum:
+          - USER_OAUTH
+          - USER_OIDC
+          - USER_ENROLLED_TOKEN
+          - SERVICE
+          - AUTOMATION
+      description: How the provider sees the caller. The person is DETAIL tier and is not included.
+    LogRetrieval:
+      type: object
+      required:
+      - id
+      - object
+      - pipeline_run_id
+      - status
+      - follow
+      - complete
+      - size_bytes
+      - truncated
+      - created_at
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the log retrieval.
+        object:
+          type: string
+          const: LOG_RETRIEVAL
+        pipeline_run_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the run.
+        status:
+          $ref: '#/components/schemas/RetrievalStatus'
+        follow:
+          type: boolean
+        complete:
+          type: boolean
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        truncated:
+          type: boolean
+        download_url:
+          type:
+          - string
+          - 'null'
+          format: uri
+          maxLength: 2048
+          description: Short-lived. Supports Range requests. Contains no user identity.
+        download_url_expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+        failure_code:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    LogRetrievalRequest:
+      type: object
+      required:
+      - pipeline_run_id
+      properties:
+        pipeline_run_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the run.
+        native_job_key:
+          type: string
+          maxLength: 1024
+          description: Limits output to one job.
+        tail_bytes:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10485760
+        follow:
+          type: boolean
+          default: false
+      additionalProperties: false
+    NativeSource:
+      type: object
+      required:
+      - instance_id
+      - native_id
+      - observed_at
+      properties:
+        instance_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the provider instance.
+        native_id:
+          type: string
+          maxLength: 1024
+          description: Provider key, including parent keys where needed.
+        native_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: ^https://
+          description: Link whose host matches the registered instance.
+        observed_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    Operation:
+      type: object
+      required:
+      - id
+      - object
+      - capability
+      - state
+      - terminal
+      - resource
+      - requested_by
+      - routing
+      - execution_identity
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the operation.
+        object:
+          type: string
+          const: OPERATION
+        capability:
+          type: string
+          pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+          description: Permission ID. Wildcards are not accepted.
+        state:
+          type: string
+          x-extensible-enum:
+          - PENDING
+          - AWAITING_APPROVAL
+          - AWAITING_CREDENTIAL
+          - PAUSED
+          - QUEUED
+          - RUNNING
+          - RECONCILING
+          - NEEDS_OPERATOR
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - REJECTED
+          - EXPIRED
+          - PARTIALLY_SUCCEEDED
+        terminal:
+          type: boolean
+        resource:
+          type: object
+          required:
+          - kind
+          - id
+          properties:
+            kind:
+              type: string
+              x-extensible-enum:
+              - SOURCE_REPOSITORY
+              - PIPELINE
+              - PIPELINE_RUN
+            id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the affected resource.
+        requested_by:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        routing:
+          type: object
+          required:
+          - instance_id
+          - basis
+          properties:
+            instance_id:
+              type: string
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the provider instance.
+            basis:
+              type: string
+              x-extensible-enum:
+              - OWNER
+              - PARENT
+              - BINDING
+            binding_id:
+              type:
+              - string
+              - 'null'
+              minLength: 1
+              maxLength: 128
+              description: Opaque ID of the binding.
+            binding_revision:
+              type:
+              - string
+              - 'null'
+              maxLength: 1024
+        execution_identity:
+          $ref: '#/components/schemas/ExecutionIdentity'
+        error:
+          type:
+          - object
+          - 'null'
+          required:
+          - code
+          - retryable
+          properties:
+            code:
+              type: string
+              maxLength: 1024
+            detail:
+              type: string
+              maxLength: 1024
+            retryable:
+              type: boolean
+        parent_operation_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the parent operation.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        updated_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        deadline_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+      description: Tracks a command. SUCCEEDED means the provider accepted it, not that a build passed.
+    OperationCancellation:
+      type: object
+      required:
+      - id
+      - object
+      - operation_id
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the cancellation.
+        object:
+          type: string
+          const: OPERATION_CANCELLATION
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the operation.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    OperationList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+          maxItems: 100
+    Pipeline:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - component_id
+      - status
+      - origin
+      - revision_guarantee
+      - input_schema_status
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the pipeline.
+        object:
+          type: string
+          const: PIPELINE
+        display_name:
+          type: string
+          maxLength: 1024
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        repository_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+        status:
+          type: string
+          x-extensible-enum:
+          - PROVISIONING
+          - ACTIVE
+          - DISABLED
+          - RETIRED
+          - UNKNOWN
+        origin:
+          type: string
+          x-extensible-enum:
+          - PLATFORM
+          - PROVIDER
+        revision_guarantee:
+          type: string
+          x-extensible-enum:
+          - EXACT
+          - VERIFIED
+          - UNSUPPORTED
+        input_schema_status:
+          type: string
+          x-extensible-enum:
+          - KNOWN
+          - NONE
+          - UNKNOWN
+        input_schema_revision:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        source:
+          oneOf:
+          - $ref: '#/components/schemas/NativeSource'
+          - type: 'null'
+        operation_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the operation.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    PipelineCreate:
+      type: object
+      required:
+      - display_name
+      - component_id
+      - repository_id
+      - definition_path
+      properties:
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        environment_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the environment.
+        repository_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+        definition_path:
+          type: string
+          maxLength: 1024
+          description: Path of an existing pipeline definition in the repository.
+          pattern: ^(?!/)(?!.*\.\.).+$
+      additionalProperties: false
+    PipelineInputSchema:
+      type: object
+      required:
+      - pipeline_id
+      - revision
+      - schema
+      properties:
+        pipeline_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the pipeline.
+        revision:
+          type: string
+          maxLength: 1024
+        schema:
+          type: object
+          description: JSON Schema 2020-12 document for the inputs object.
+          additionalProperties: true
+    PipelineList:
+      type: object
+      required:
+      - self
+      - items
+      - coverage
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pipeline'
+          maxItems: 100
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+    PipelineRun:
+      type: object
+      required:
+      - id
+      - object
+      - pipeline_id
+      - component_id
+      - status
+      - conclusion
+      - attempt
+      - revision_match
+      - origin
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the run.
+        object:
+          type: string
+          const: PIPELINE_RUN
+        pipeline_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the pipeline.
+        component_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+        status:
+          type: string
+          x-extensible-enum:
+          - QUEUED
+          - RUNNING
+          - COMPLETED
+          - UNKNOWN
+        conclusion:
+          type:
+          - string
+          - 'null'
+          x-extensible-enum:
+          - SUCCEEDED
+          - FAILED
+          - CANCELLED
+          - TIMED_OUT
+          - SKIPPED
+          - UNKNOWN
+          description: Null until the run completes.
+        attempt:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+        requested_revision:
+          type:
+          - string
+          - 'null'
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        actual_revision:
+          type:
+          - string
+          - 'null'
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        revision_match:
+          type: string
+          x-extensible-enum:
+          - PENDING
+          - MATCHED
+          - MISMATCHED
+          - UNVERIFIABLE
+          - NOT_REQUESTED
+        origin:
+          type: string
+          x-extensible-enum:
+          - PLATFORM
+          - PROVIDER
+        execution_identity:
+          oneOf:
+          - $ref: '#/components/schemas/ExecutionIdentity'
+          - type: 'null'
+        operation_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the operation.
+        source:
+          oneOf:
+          - $ref: '#/components/schemas/NativeSource'
+          - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+    PipelineRunCancellation:
+      type: object
+      required:
+      - id
+      - object
+      - pipeline_run_id
+      - operation_id
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the cancellation.
+        object:
+          type: string
+          const: PIPELINE_RUN_CANCELLATION
+        pipeline_run_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the run.
+        operation_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the operation.
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    PipelineRunCreate:
+      type: object
+      required:
+      - pipeline_id
+      - revision
+      properties:
+        pipeline_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the pipeline.
+        ref:
+          type: string
+          maxLength: 1024
+          description: Branch or tag to dispatch. Required with VERIFY.
+          pattern: ^refs/(heads|tags)/.+
+        revision:
+          type: string
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        revision_policy:
+          type: string
+          enum:
+          - EXACT
+          - VERIFY
+          description: EXACT fails when the adapter cannot start the given commit. VERIFY dispatches the ref and
+            compares the commit reported by the provider.
+          default: EXACT
+        inputs:
+          type: object
+          maxProperties: 50
+          additionalProperties:
+            type:
+            - string
+            - number
+            - boolean
+          description: Never place secrets here.
+        input_schema_revision:
+          type: string
+          maxLength: 1024
+          description: Required when inputs are supplied.
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            revision_policy:
+              const: VERIFY
+          required:
+          - revision_policy
+        then:
+          required:
+          - ref
+      dependentRequired:
+        inputs:
+        - input_schema_revision
+    PipelineRunList:
+      type: object
+      required:
+      - self
+      - items
+      - coverage
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PipelineRun'
+          maxItems: 100
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+    Principal:
+      type: object
+      required:
+      - id
+      - object
+      - type
+      - display_name
+      - tenant_id
+      - team_ids
+      - permissions
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the principal.
+        object:
+          type: string
+          const: PRINCIPAL
+        type:
+          type: string
+          x-extensible-enum:
+          - USER
+          - SERVICE
+        display_name:
+          type: string
+          maxLength: 1024
+        tenant_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the tenant.
+        team_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the team.
+          maxItems: 1000
+        permissions:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z]+(\.[a-z][a-z-]*)+$
+            description: Permission ID. Wildcards are not accepted.
+          maxItems: 1000
+          description: Permissions held anywhere in the tenant. Use action evaluations for a specific target.
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      - request_id
+      properties:
+        type:
+          type: string
+          maxLength: 1024
+          format: uri-reference
+        title:
+          type: string
+          maxLength: 1024
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          maxLength: 1024
+          description: Stable, machine-readable code.
+        detail:
+          type: string
+          maxLength: 1024
+          description: Safe explanation. Never contains an upstream error body.
+        request_id:
+          type: string
+          maxLength: 1024
+        parameters:
+          type: object
+          additionalProperties:
+            type:
+            - string
+            - number
+            - boolean
+            - 'null'
+          description: Safe values for building a message, such as instance_id.
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - pointer
+            - code
+            properties:
+              pointer:
+                type: string
+                maxLength: 1024
+                description: JSON Pointer to the invalid field.
+              code:
+                type: string
+                maxLength: 1024
+              detail:
+                type: string
+                maxLength: 1024
+          maxItems: 1000
+      description: RFC 9457 problem. The portal owns wording and translation, keyed by code.
+    RefResolution:
+      type: object
+      required:
+      - id
+      - object
+      - repository_id
+      - status
+      - expires_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the ref resolution.
+        object:
+          type: string
+          const: REF_RESOLUTION
+        repository_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+        status:
+          $ref: '#/components/schemas/RetrievalStatus'
+        commit_sha:
+          type:
+          - string
+          - 'null'
+          pattern: ^([0-9a-f]{40}|[0-9a-f]{64})$
+          description: Full commit SHA.
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+        failure_code:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        expires_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    RefResolutionRequest:
+      type: object
+      required:
+      - repository_id
+      - ref
+      properties:
+        repository_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+        ref:
+          type: string
+          maxLength: 1024
+          description: Full ref, such as refs/heads/main.
+          pattern: ^refs/(heads|tags)/.+
+      additionalProperties: false
+    ResourceDetail:
+      type: object
+      properties:
+        ref:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        commit_message:
+          type:
+          - string
+          - 'null'
+          maxLength: 65536
+        author_name:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        default_branch:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        started_by:
+          type:
+          - string
+          - 'null'
+          maxLength: 1024
+        inputs:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        job_names:
+          type: array
+          items:
+            type: string
+            maxLength: 1024
+          maxItems: 1000
+      description: 'DETAIL tier fields. Untrusted plain text: escape before display. Fields that do not apply are
+        omitted.'
+    RetrievalStatus:
+      type: string
+      x-extensible-enum:
+      - PENDING
+      - RUNNING
+      - AVAILABLE
+      - FAILED
+      - EXPIRED
+    SearchResult:
+      type: object
+      required:
+      - kind
+      - id
+      - display_name
+      properties:
+        kind:
+          type: string
+          x-extensible-enum:
+          - COMPONENT
+          - APPLICATION
+          - SOURCE_REPOSITORY
+          - PIPELINE
+          - PIPELINE_RUN
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the resource.
+        display_name:
+          type: string
+          maxLength: 1024
+        component_id:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the component.
+    SearchResultList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+          maxItems: 100
+    ServerSentEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          maxLength: 1024
+          description: Resume cursor. Send it back as Last-Event-ID.
+        event:
+          type: string
+          x-extensible-enum:
+          - resource
+          - reset
+          description: reset means continuity was lost. Read every watched resource again.
+        data:
+          type: string
+          contentMediaType: application/json
+          contentSchema:
+            $ref: '#/components/schemas/Event'
+        retry:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+    SourceRepository:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - component_ids
+      - restricted
+      - source
+      - created_at
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the repository.
+        object:
+          type: string
+          const: SOURCE_REPOSITORY
+        display_name:
+          type: string
+          maxLength: 1024
+        component_ids:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 128
+            description: Opaque ID of the component.
+          maxItems: 1000
+        restricted:
+          type: boolean
+        source:
+          $ref: '#/components/schemas/NativeSource'
+        created_at:
+          type: string
+          format: date-time
+          description: UTC, RFC 3339.
+    SourceRepositoryList:
+      type: object
+      required:
+      - self
+      - items
+      - coverage
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceRepository'
+          maxItems: 100
+        coverage:
+          $ref: '#/components/schemas/Coverage'
+    SummarySection:
+      type: object
+      required:
+      - availability
+      properties:
+        availability:
+          type: string
+          x-extensible-enum:
+          - OK
+          - STALE
+          - PARTIAL
+          - NOT_CONFIGURED
+          - NOT_AUTHORIZED
+        observed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: UTC, RFC 3339.
+        repositories:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceRepository'
+          maxItems: 1000
+        pipelines:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pipeline'
+          maxItems: 1000
+        latest_run:
+          oneOf:
+          - $ref: '#/components/schemas/PipelineRun'
+          - type: 'null'
+      description: Milestone 1 fills source_control and ci. Other sections report NOT_CONFIGURED.
+    Team:
+      type: object
+      required:
+      - id
+      - object
+      - display_name
+      - membership_source
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Opaque ID of the team.
+        object:
+          type: string
+          const: TEAM
+        display_name:
+          type: string
+          maxLength: 1024
+        membership_source:
+          type: string
+          x-extensible-enum:
+          - IDENTITY_PROVIDER
+          - CATALOG
+    TeamList:
+      type: object
+      required:
+      - self
+      - items
+      properties:
+        self:
+          type: string
+          format: uri
+          maxLength: 2048
+        next:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Present only when more items exist.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Team'
+          maxItems: 100
