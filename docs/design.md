@@ -30,7 +30,8 @@ The core owns global identity, routing, authorization, operation tracking and a 
 | Catalog administration | Tenant administrators | They classify environments and approve protected ownership changes |
 | No user delegation available | Operator policy per instance and capability, default reject | The identity mode is explicit and recorded |
 | Long-lived authority | Vault inside the worker boundary | The core stores references, never provider tokens |
-| Approvals | Decided in the platform | Each tenant chooses per environment whether to prevent or detect provider bypass (section 8) |
+| Approvals | Decided in the platform | Production promotions and infrastructure applies prevent provider bypass by default; elsewhere each tenant chooses per environment (section 8) |
+| Use of provider credentials | Needs evidence the core cannot forge | The vault checks a signed decision, the requester's intent token and, where required, approver assertions (section 6) |
 | Component catalog | Authoritative in the portal's catalog | The API imports a validated copy and protects security-sensitive fields |
 | Portal product | Undecided | The catalog feed and portal contract are product-neutral |
 | Service creation | Outside version 1 | Version 1 starts from existing services |
@@ -44,6 +45,7 @@ A tenant is an isolated business unit inside one organization. It owns applicati
 - Scope claims on one instance cannot overlap, including by path prefix. Publication rejects an overlap.
 - A native object has one owning tenant across the installation. Another tenant can hold a read-only reference through an explicit share.
 - Version 1 has no cross-tenant mutations or cross-tenant promotions.
+- A **share** is created by an administrator of the owning tenant and accepted by an administrator of the receiving tenant. It names the resources, grants BASIC visibility only and has a mandatory expiry. Either side can revoke it, which takes effect within the read-path revocation window (section 6). Restricted resources cannot be shared. Both tenants' audit views record the share.
 
 ## 2. Architecture
 
@@ -59,6 +61,7 @@ flowchart TB
   Reads --> Index[(Resource index)]
   Router --> Registry[(Instances and bindings)]
   Router --> Ledger[(Operations and outbox)]
+  Router --> Signer[Decision signer]
   Workers[Private adapter workers] -->|Lease tasks and report results| WorkerAPI[Worker API]
   WorkerAPI --> Ledger
   Workers -->|Observations| Ingest[Observation API]
@@ -77,7 +80,9 @@ One logical API can run as a modular service with independent worker processes. 
 
 Private workers establish connections to a reachable internal API and call local providers. Private Terraform Enterprise, Kargo and Argo CD require no public listener. Network segments without a path to a shared private endpoint need an approved relay or an independent installation. No remote adapter can request an arbitrary destination from a client payload.
 
-**Trust zones.** The core holds intent, routing and audit. The worker boundary holds provider credentials and provider network access. A compromise of the core can request approved typed work, but cannot read a provider token. A compromise of one worker zone exposes only the instances assigned to that zone. Use a separate zone, vault and worker identity for infrastructure instances.
+**Trust zones.** The core holds intent, routing and audit. A separate decision signer holds the only key that signs task decisions. The worker boundary holds provider credentials and provider network access. Keeping tokens out of the core protects their confidentiality, not their use, so the vault does not rely on the core alone to decide whether a credential may be used. It verifies the signed decision and evidence from the person or approvers that the core cannot create (section 6, "Decision signing and user intent"). A compromise of the core can therefore use only the authority of people whose unexpired intent it captures. A compromise of one worker zone exposes only the instances assigned to that zone. Use a separate zone, vault and worker identity for infrastructure instances.
+
+**Workload authentication.** The core, decision signer, workers, vault and credential gateway authenticate each other with mutual TLS using workload identities, such as SPIFFE IDs issued per zone. Worker session tokens are bound to the client certificate (RFC 8705), so a stolen session token cannot be used from another workload. Every call between zones, including vault calls to the core, is mutually authenticated. No zone accepts a bearer credential alone.
 
 ## 3. Extension model
 
@@ -331,7 +336,18 @@ A tenant administrator can make a team lead an application administrator. That p
 - **Separation of duties.** Policy can forbid combinations, such as managing a component's binding and approving its production release. The approval engine also blocks approving one's own request.
 - **Guardrails** come from the operator for every tenant or from a tenant for itself. A tenant cannot weaken an operator guardrail.
 - **Temporary elevation** creates an assignment with a reason, approval and mandatory expiry.
-- **Recovery** of a tenant with no remaining administrator is an audited operator action.
+- **Recovery** of a tenant with no remaining administrator needs two installation operators and notifies every tenant member who held an administrator role.
+- **Operator changes need two people.** Installation operators hold indirect power over tenant content: an approved adapter runs with real provider authority. These actions need one operator to propose and a different operator to approve: approving an implementation package or instance, changing an instance's credential reference, setting `service_identity` to `ALLOW`, setting `detail_check` to `PLATFORM_ROLE`, lowering a minimum enforcement level and tenant recovery.
+- **Tenants see operator actions.** Any operator action that affects a tenant's scope claims, instances or guardrails appears in that tenant's audit view and notifies its tenant administrators. A tenant can refuse a `detail_check` override and can ask for a shared instance to be replaced with a tenant-owned one.
+- **Step-up authentication** is mandatory, not optional, for approval decisions, infrastructure applies, production promotions, personal token enrollment, role and assignment changes, guardrail changes and emergency access. The API checks `auth_time` and `acr` in the token. The default maximum age is 10 minutes.
+
+### Emergency access
+
+Emergency access is a separate capability, `platform.emergency-access.activate`, held only through an explicit assignment with an expiry.
+
+- Activation needs a reason, step-up authentication and an incident reference. It grants a named set of permissions for at most 4 hours.
+- Activation immediately alerts the tenant administrators and the security contact. A second administrator must review every activation within 24 hours. An unreviewed activation blocks the person's next one.
+- Emergency access can bypass an approval quorum. It cannot bypass audit, placement constraints, grant checks, the restricted flag or the vault's evidence checks. The requester's intent token is still required, and the decision records the emergency activation instead of approval assertions.
 
 ### Containing provider privilege
 
@@ -346,6 +362,31 @@ A tenant administrator can make a team lead an application administrator. That p
 | Field filtering in the worker | Fields the task did not request never leave the worker boundary |
 
 Workers can verify a signed decision but cannot create one. A user gets a refusal from the platform even when the worker's credential would have succeeded. An excess-privilege report compares each credential's declared permissions with the capabilities enabled for it.
+
+### Decision signing and user intent
+
+The core decides, but it cannot by itself authorize the use of a credential. Three pieces of evidence travel with each task, and the vault checks all of them before it releases a credential:
+
+| Evidence | Issued by | Proves |
+|---|---|---|
+| Signed decision | Decision signer, with a non-exportable key in an HSM or cloud KMS | The platform's policy, routing and approval checks passed for this action digest |
+| Intent token | The identity provider, by token exchange (RFC 8693) of the requester's own token | The requester asked for this exact action |
+| Approval assertions | The identity provider, one per approver, from a step-up session | Each counted approver reviewed this exact action digest |
+
+- **Decision signer.** A separate service with its own workload identity and deployment. It signs only decisions that carry a valid intent token and, where policy requires approval, the required approval assertions. It logs every signature to the audit store independently of the core. The core holds no signing key.
+- **Intent token.** At admission the core exchanges the requester's API token at the identity provider for a short-lived token whose audience is the vault and whose `authorization_details` (RFC 9396) hold the action digest. The core cannot mint one without a live token from that person. Its lifetime equals the maximum authority age. Reconfirmation (section 7) issues a new one. AUTOMATION callers present their own workload token the same way.
+- **Approval assertions.** An approval decision is accepted only with an identity provider token for the approver, issued by a recent strong authentication and bound to the digest the approver reviewed.
+- **Vault checks.** The vault verifies the decision signature, asks the core whether the lease is current, verifies the intent token's issuer, audience, subject and digest, checks that the subject owns the grant, and for SERVICE mode on an approval-gated capability verifies the approval assertions, or an emergency activation assertion from the requester's step-up session. A mismatch refuses the credential and raises an alert.
+- **Vault limits.** The vault keeps per-grant and per-instance rate limits and alerts on anomalies, such as a grant used against a target it has never touched or far above its usual volume.
+
+### Pipeline refs and inputs
+
+A run exposes provider secrets to whatever code the ref contains and whatever inputs it receives. In user modes the provider also applies its own branch and environment protection. In SERVICE mode only the platform stands in the way.
+
+- Each pipeline has an `allowed_refs` policy per environment classification: explicit branches, tag patterns or "protected refs only". SERVICE mode requires one. A run request outside it is denied with 403 `REF_NOT_ALLOWED`.
+- For PRODUCTION environments the default is protected refs only.
+- Inputs are validated against the pipeline's schema before dispatch. In SERVICE mode every string input needs an enumeration or a pattern. Free-form strings are rejected, because workflows often interpolate inputs into shell commands.
+- The correlation ID has a fixed format, `^[a-z0-9_]{8,64}$`, and adapters document how the pipeline consumes it safely.
 
 ### Visibility tiers
 
@@ -367,7 +408,7 @@ Some providers cannot answer for an individual. DETAIL and CONTENT stay hidden b
 - It applies only where the adapter declares that confirmation is unsupported. It is not used when a provider is down or a person has not connected an account.
 - It never covers restricted resources. For those, a tenant administrator can name individual people, with an expiry.
 
-**Restricted resources.** A tenant administrator can mark a repository or other resource restricted. It then needs provider confirmation, or a named exception where confirmation is unsupported, at every tier. Everyone else gets 404, and it is left out of lists, search, summaries, counts, events and coverage. Lists include a restricted resource only while a cached confirmation exists. Opening its direct URL can create that confirmation. A resource with an unknown restriction state is treated as restricted until it is mapped to a component. The flag is owned by the API and the catalog feed cannot clear it.
+**Restricted resources.** A tenant administrator can mark a repository or other resource restricted. It then needs provider confirmation, or a named exception where confirmation is unsupported, at every tier. Everyone else gets 404, and it is left out of lists, search, summaries, counts, events and coverage. Lists include a restricted resource only while a cached confirmation exists. Opening its direct URL can create that confirmation. A resource with an unknown restriction state is treated as restricted until a tenant administrator classifies it, directly or through an operator-reviewed mapping rule. Association with a component through the catalog feed does not classify it. The flag is owned by the API and the catalog feed cannot set or clear it.
 
 ### Decisions and review
 
@@ -379,7 +420,7 @@ Some providers cannot answer for an individual. DETAIL and CONTENT stay hidden b
 | /access-reviews | Periodic review of assignments, elevated access and unused permissions |
 
 - A normal caller learns only the denial code. An administrator can see which layer denied the request.
-- Record the assignments, attributes, guardrails and policy revision used for each write.
+- Record the assignments, attributes, guardrails and policy revision used for each write. Record denied requests too, including the denying layer. A burst of identical denials is aggregated into one record with a count, so denials cannot flood the audit store.
 - Check writes at admission and again at submission. A revocation reaches read paths within 60 seconds and closes affected event streams.
 - Service principals use the same model. They cannot hold approval permissions.
 - The policy engine sits behind an interface, but the role model, evaluation order and conformance tests are part of the specification.
@@ -425,18 +466,36 @@ Different methods can carry different permissions for the same person, so switch
 | Kargo | USER_OIDC, to be confirmed by a spike | Promotion depends on a custom `promote` permission per stage [5] |
 | Terraform Enterprise | USER_ENROLLED_TOKEN | An organization can disable user tokens, which leaves only SERVICE through a team token [6] |
 
-Enrolled tokens are the weakest mode. They are long-lived, often broad and entered by hand. Require an expiry where the provider supports one, and let operators disable this mode per instance.
+Enrolled tokens are the weakest mode. They are long-lived, often broad and entered by hand, and the credential the worker receives is the long-lived token itself.
+
+- Require an expiry where the provider supports one, with a maximum of 90 days. The gateway rejects a token without one.
+- Where the provider cannot set an expiry, the mode needs explicit operator approval for that instance, and the vault marks the grant REAUTH_REQUIRED after 90 days.
+- Operators can disable this mode per instance.
+- Where the adapter supports **credential injection**, a broker in the vault zone attaches the credential to the adapter's outbound request at the egress proxy, so the adapter process never holds it. This is the preferred setup for enrolled and SERVICE tokens.
 
 ### Enrollment
 
 1. A write needs a grant that does not exist. The API returns 403 with code `DELEGATION_REQUIRED` and the instance ID. It creates no operation and no enrollment session.
 2. The client calls `POST /enrollment-sessions`. The core creates a single-use session and returns its `enrollment_url`. The session is bound to the tenant, principal, instance and expiry.
-3. The user's browser opens the credential gateway in the worker boundary. The gateway authenticates the user again and verifies that they match the session. This prevents one user from completing another user's enrollment.
-4. The user authorizes the provider or enrolls a token. The callback terminates at the gateway, never at the core.
-5. The gateway asks the provider which account the credential belongs to and stores it in the vault.
+3. The user's browser opens the credential gateway in the worker boundary. The gateway authenticates the user again with step-up authentication and verifies that they match the session. This prevents one user from completing another user's enrollment.
+4. The user authorizes the provider or enrolls a token. OAuth flows use PKCE and a `state` value bound to the enrollment session and the gateway's browser session, so an authorization code started by someone else is rejected. The callback terminates at the gateway, never at the core.
+5. The gateway asks the provider which account the credential belongs to and checks that the account belongs to the person (below). It stores the credential in the vault only if it does.
 6. The core records the grant: principal, instance, provider account, mode, scopes, state and an opaque vault reference.
 
 The gateway must be reachable from user browsers on the private network. It does not need a public listener.
+
+**Account binding.** A grant is valid only when the provider account belongs to the principal who enrolls it. Otherwise a person could enroll a colleague's leaked token or a shared administrator token, act with its permissions and pass provider confirmation as someone else. Each instance declares one `account_binding` method:
+
+| Method | Check |
+|---|---|
+| FEDERATED_SUBJECT | The provider account is linked to the same identity provider, and its external identity equals the principal's subject. Examples are GitHub Enterprise Managed Users, GitLab SAML identities and Argo CD with the same OIDC issuer |
+| VERIFIED_EMAIL | The provider reports a verified email that equals the principal's identity provider email. Usable only where the provider verifies addresses |
+| OPERATOR_MAPPING | An operator-maintained mapping from provider account to principal, changed through a two-person operator action |
+
+- A mismatch rejects the enrollment with `ACCOUNT_MISMATCH` and an audit record. It is never overridden by the user.
+- One provider account can back active grants for only one principal on an instance. A second principal enrolling the same account is rejected.
+- Accounts that the operator marks as service or shared accounts cannot be enrolled in a user mode.
+- The binding is checked again at each refresh. A provider account that changes its linked identity moves the grant to SUSPENDED.
 
 ### Grant lifecycle
 
@@ -449,12 +508,12 @@ The gateway must be reachable from user browsers on the private network. It does
 
 - **Refresh is single-flight.** GitHub and GitLab invalidate the old refresh token, so two worker replicas refreshing together can destroy a grant. The vault takes a per-grant lock, stores the new pair durably, then releases a token.
 - **Workers receive access tokens only.** The vault checks the lease, task, instance and grant before each release. Refresh tokens never leave it.
-- **Offboarding is immediate.** Disabling a principal in the identity provider suspends every grant. Recheck principal state at submission, not only at admission.
+- **Offboarding is prompt and bounded.** The identity provider pushes deprovisioning through SCIM and session and credential changes through the Shared Signals Framework (CAEP). A disabled principal has every grant suspended and every platform token rejected as soon as the signal arrives. The core also polls principal state every 5 minutes as a backstop. Submission rechecks principal state and refuses work when the last confirmed state is older than 5 minutes, so the worst-case delay is 5 minutes even if push signals are lost.
 - **Authority has a maximum age.** Work older than its limit moves to PAUSED until the requester reconfirms it, even with a valid token. The age counts from admission or the last reconfirmation. Reconfirming unchanged work does not invalidate its approval.
 
 ### Fallback policy
 
-An operator sets `service_identity` to `DENY` or `ALLOW` per instance and capability. The default is `DENY`. When it is allowed, the platform still enforces the caller's role, conditions and guardrails, and the worker adds the requester to provider metadata where a field exists.
+An operator sets `service_identity` to `DENY` or `ALLOW` per instance and capability. The default is `DENY`. When it is allowed, the platform still enforces the caller's role, conditions and guardrails, and the worker adds the requester to provider metadata where a field exists. Because the provider no longer checks the person, a CI capability in SERVICE mode also requires an `allowed_refs` policy and constrained inputs (section 6, "Pipeline refs and inputs"). Setting `ALLOW` is a two-person operator action.
 
 The mode is resolved at admission, stored with the operation and shown as `execution_identity`. A failed user credential never silently becomes a service credential. Automation uses its own principal and cannot borrow a person's grant.
 
@@ -480,9 +539,11 @@ An approval request stores a digest of the capability, resolved targets and inst
 
 - A policy names eligible groups, quorum, expiry, excluded people and evidence requirements for a capability and scope.
 - The requester cannot approve their own production action by default. One person counts once, even through several groups.
-- Decisions use `POST /approval-requests/{id}/decisions` with the digest the approver reviewed. A mismatched digest returns 409.
+- Decisions use `POST /approval-requests/{id}/decisions` with the digest the approver reviewed and an approval assertion from a step-up session (section 6). A mismatched digest returns 409.
+- The summary an approver sees is generated by the API from the digest-bound action. Requester-supplied text, such as a description, commit message or branch name, appears only in a separate field labelled as untrusted and never in the summary's headline.
+- Approver eligibility is checked by person, not by principal. An automation principal owned or last changed by the requester counts as the requester.
 - Policy is evaluated at admission and again at submission. Approval does not bypass caller authorization, placement constraints or grant checks.
-- Emergency access is a separate capability with its own grant, a required reason and mandatory later review. It does not disable audit.
+- Emergency access is a separate capability with its own grant, a required reason and mandatory later review (section 6, "Emergency access"). It does not disable audit.
 
 ### What platform-only approval can guarantee
 
@@ -495,11 +556,19 @@ Acting as the real user requires that user to hold native write permission. The 
 
 EXCLUSIVE uses SERVICE mode, so the provider records the platform and the platform records the person. It is the only setup here that prevents a bypass. DETECTIVE preserves the real user.
 
-**Tenant choice.** A tenant sets the level per environment and capability. New environments start as DETECTIVE. EXCLUSIVE is recommended for production promotions and infrastructure applies.
+**Default levels.** Under DETECTIVE, platform approvals can be bypassed by anyone with native write permission. They are therefore not the default for production.
+
+| Environment classification | Capability | Default level | Installation minimum |
+|---|---|---|---|
+| PRODUCTION | Release promotions and infrastructure applies | EXCLUSIVE | EXCLUSIVE |
+| PRODUCTION | Other approval-gated capabilities | EXCLUSIVE | DETECTIVE |
+| Any other | Any approval-gated capability | DETECTIVE | DETECTIVE |
 
 - The level applies to a scope claim, because provider permissions are set on native scopes. If production and staging share a native scope, they must share a level or be split.
-- EXCLUSIVE needs operator approval for SERVICE mode on that capability. The tenant cannot enable a service identity alone.
-- An operator can set a minimum level. A tenant can be stricter, never weaker.
+- EXCLUSIVE needs operator approval for SERVICE mode on that capability. The tenant cannot enable a service identity alone. Because EXCLUSIVE concentrates authority in the service account, its writes need approval assertions that the vault verifies (section 6).
+- An operator can raise a minimum. Lowering an installation minimum is a two-person operator action with a reason and an expiry, and it notifies every affected tenant.
+- A tenant can be stricter than the minimum, never weaker. A tenant that chooses DETECTIVE for a production capability above the minimum does so through a protected change in which a tenant administrator acknowledges that approvals become advisory.
+- A production environment whose provider setup cannot yet meet EXCLUSIVE cannot receive gated writes until it does or until the minimum is lowered as above.
 - Before activation, the adapter checks what it can: service account access, native automation and direct user write access. Anything it cannot read needs an operator attestation with an expiry.
 - Activation and each later check record `enforcement_status` as VERIFIED, ATTESTED or BROKEN. A BROKEN scope blocks new gated writes and alerts the tenant.
 - Changing the level makes pending approvals STALE, because the execution identity changes. Lowering it needs its own approval.
@@ -516,6 +585,8 @@ Apply Zalando conventions to the HTTP wire format and Stripe patterns to SDK erg
 - Use POST for execution resources such as /pipeline-runs/{id}/cancellations and /approval-requests/{id}/decisions. Use PATCH with If-Match for mutable bindings. A stale revision returns 412 and a missing If-Match returns 428.
 - Return 201 and absolute Location for a persisted job. GET of the job returns 200 with lifecycle state. Reserve 202 for deferred creation with a documented status URL.
 - Provide Request-Id per attempt and propagate X-Flow-ID through operations and events. Require Idempotency-Key on consequential POST calls. SDKs retain the same key across retries and expose typed problems, safe polling and cursor iterators.
+- Never accept a credential in a URL. Tokens travel only in the Authorization header or, for the portal backend, in a cookie it manages. A request with a token in its query string is rejected with 400, and query strings are not logged.
+- API tokens are short-lived, at most 15 minutes for user tokens. CLI users sign in with the OAuth device authorization grant and receive refresh tokens from the identity provider, not long-lived platform tokens. Automation uses workload identity federation rather than stored secrets where its platform supports it.
 
 ### Start a run
 
@@ -547,11 +618,11 @@ The example shows only BASIC fields. The person who started the run is DETAIL, a
 | EXACT | Requires an adapter that can start the given commit. Otherwise 422 `REVISION_NOT_PINNABLE` |
 | VERIFY | Dispatches the ref, then compares the commit the provider reports |
 
-`revision_match` becomes MATCHED, MISMATCHED or UNVERIFIABLE. A mismatched run is cancelled when supported. Its results and artifacts can never satisfy a gate for the requested commit. The default is EXACT, so a caller must accept the weaker guarantee explicitly.
+`revision_match` becomes MATCHED, MISMATCHED or UNVERIFIABLE. The CI adapter's report alone is not enough for MATCHED when the run feeds a gate (section 12, "Gate inputs"). A mismatched run is cancelled when supported. Its results and artifacts can never satisfy a gate for the requested commit. The default is EXACT, so a caller must accept the weaker guarantee explicitly.
 
 ### Federated collections
 
-GET /pipeline-runs?application_id=app_billing&limit=25&sort=-created_at returns a page from the index. Use an opaque keyset cursor bound to filters, sort, tenant and access context. Sort only by immutable fields in version 1, with stable ID as the tie-breaker. This keeps existing items from being skipped or repeated without retaining index snapshots. Status can still change between pages. Recheck grants on each page. A changed authorization scope invalidates the cursor. Avoid a cross-provider live scan on every page.
+GET /pipeline-runs?application_id=app_billing&limit=25&sort=-created_at returns a page from the index. Use an opaque keyset cursor bound to filters, sort, tenant and access context. The cursor is encrypted and authenticated with a server key, so a client can neither read nor alter it, and a tampered cursor returns 400. Sort only by immutable fields in version 1, with stable ID as the tie-breaker. This keeps existing items from being skipped or repeated without retaining index snapshots. Status can still change between pages. Recheck grants on each page. A changed authorization scope invalidates the cursor. Avoid a cross-provider live scan on every page.
 
 ```json
 {
@@ -568,8 +639,10 @@ Return an absolute next link only when more items exist. Coverage describes auth
 Logs are not indexed. The core cannot call into a private network, so retrieval is a task:
 
 1. `POST /log-retrievals` names a run or job and an optional byte range or tail. It requires `ci.logs.read` and the CONTENT tier checks in section 6.
-2. A worker fetches the content and writes it to a tenant-scoped object store.
-3. The resource returns a short-lived download URL. For a running job, a client can request the next range from the last offset.
+2. A worker fetches the content, masks values that match known secret patterns as a best effort, and writes it to a tenant-scoped object store encrypted with a per-tenant key.
+3. The client downloads the content with `GET /log-retrievals/{id}/content`, using its own API token. The API checks that the caller created the retrieval and streams the content. Where an object store must serve it directly, the API issues a single-use URL that expires after 60 seconds and is bound to the retrieval. For a running job, a client can request the next range from the last offset.
+
+Log content is served as `text/plain; charset=utf-8` with `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and a `Content-Security-Policy` of `default-src 'none'`. It is never served from the portal's origin, so log content cannot run as script in the portal.
 
 Logs can contain secrets that the provider failed to mask. Keep them briefly, never copy them into events or errors, and audit each retrieval. For a running job, `follow: true` lets one task keep appending output until the job ends or a time limit passes. The client polls by offset instead of creating a task per refresh. Push-based log streaming is outside version 1.
 
@@ -579,6 +652,7 @@ Logs can contain secrets that the provider failed to mask. Keep them briefly, ne
 
 - Delivery is at least once. Events carry an ID and a per-resource sequence, with no ordering across resources.
 - Recheck the subscriber's grants at delivery, not only at creation.
+- Delivery goes through the same egress controls as workers: HTTPS only, no redirects, and the destination address is checked after DNS resolution on every delivery. Loopback, link-local, metadata and private ranges are refused unless the operator approved that exact endpoint for the tenant.
 - Sign each delivery with a timestamp and rotating key. Retry with backoff, then pause the subscription and keep its cursor.
 - Events contain identifiers and a link, but no state, logs, evidence or provider payloads. The subscriber reads the resource, so access is always checked against current rules.
 
@@ -596,6 +670,9 @@ Use RFC 9457 application/problem+json with stable type, title, status, code, saf
 | REVISION_NOT_PINNABLE | 422 | Choose VERIFY or another pipeline |
 | DELEGATION_REQUIRED | 403 | Create an enrollment session, connect the account and retry with the same key |
 | IDENTITY_MODE_NOT_ALLOWED | 403 | Ask the operator; no fallback is permitted |
+| REF_NOT_ALLOWED | 403 | Use a ref the pipeline's policy allows for that environment |
+| STEP_UP_REQUIRED | 401 | Authenticate again with a stronger method and retry with the same key |
+| ACCOUNT_MISMATCH | 403 | Connect the provider account that belongs to you |
 | INSTANCE_UNAVAILABLE | 503 | Retry after the indicated delay |
 
 A rejection before admission does not consume the idempotency key. Provider rejections after admission appear on the operation as a typed error, because the original HTTP request already succeeded.
@@ -612,10 +689,12 @@ The contracts below are ordinary API resources. There is no private portal endpo
 
 Use a portal backend that keeps tokens out of browser storage. It exchanges the signed-in user's session for a short-lived API token that names the user as subject, the portal as actor, and one tenant.
 
+- The exchange is an OAuth 2.0 token exchange (RFC 8693) at the platform's token endpoint. The `subject_token` must be a token the identity provider issued to that user for the portal's sign-in. The endpoint verifies its signature, issuer, audience, expiry and `auth_time`. The portal authenticates as the `actor` with its own workload credential. The portal's credential alone cannot mint a token for anyone, so a compromised portal backend can act only for users whose sessions it currently holds.
+- The resulting API token lasts at most 15 minutes and cannot outlive the subject token.
 - Portal pages have no standing authority. Without a user token they can read only public API metadata. The catalog publisher described below is a separate, narrow identity.
 - Audit records both the person and the portal. Rate limits apply per user, so one busy page cannot exhaust the quota for everyone.
 - Switching tenant obtains a new token. A page never combines two tenants in one request.
-- Production approvals and infrastructure applies can require recent strong authentication. This limits what a stolen portal session can do.
+- Production approvals, infrastructure applies and the other actions listed in section 6 require recent strong authentication. The API returns 401 `STEP_UP_REQUIRED`, and the portal sends the user back to the identity provider. This limits what a stolen portal session can do.
 - Provider enrollment opens the credential gateway in the browser. The return address comes from an operator allowlist, never from an arbitrary URL.
 
 ### What each page needs
@@ -674,7 +753,7 @@ Outcomes are ALLOWED, NEEDS_ENROLLMENT, DENIED, UNSUPPORTED and UNAVAILABLE. The
 
 ### Live status
 
-- `GET /event-streams` offers server-sent events for a bounded set of resource IDs. It resumes from a cursor, and grants are rechecked while it is open.
+- `GET /event-streams` offers server-sent events for a bounded set of resource IDs. It resumes from a cursor, and grants are rechecked while it is open. The browser reaches it through the portal backend, which authenticates with its cookie and adds the Authorization header upstream. Other clients send the header directly. The stream closes when the token expires, and the client reconnects with a new token and its cursor.
 - An event says that a resource changed. The portal then reads the resource, so there is one representation of state.
 - Polling with ETag and `Retry-After` is the supported fallback.
 - After a write, the portal navigates to the returned resource immediately. The API reads new local resources from the primary store, so the page does not depend on index lag.
@@ -682,6 +761,7 @@ Outcomes are ALLOWED, NEEDS_ENROLLMENT, DENIED, UNSUPPORTED and UNAVAILABLE. The
 ### Display and safety
 
 - Resources include `display_name`, `description` and, where known, `native_url` for "Open in provider". The API accepts only HTTPS links whose host matches the registered instance.
+- Catalog `links` accept only absolute `https` URLs. Other schemes, such as `javascript:` and `data:`, are rejected at import.
 - Problem responses carry a stable `code` and safe parameters. The portal owns the wording and translation.
 - Approval requests include a structured summary of the target, release, changes and requester, so an approver can review the exact digest-bound action.
 - Repository names, commit messages, logs and pipeline labels are untrusted input. Return them as plain text and require the portal to escape them.
@@ -695,7 +775,7 @@ The portal's catalog is authoritative for descriptive data. The API holds a vali
 |---|---|
 | Component name, description, lifecycle, links and dependencies | Portal catalog |
 | Component owner and application membership | Portal catalog, subject to protected-change rules |
-| Repository and pipeline associations | Portal catalog proposes; the API checks scope claims |
+| Repository and pipeline associations | Portal catalog proposes; the API checks scope claims. A move between components, or a first association of a resource, is a protected change when it can change access |
 | Environment existence and display data | Portal catalog |
 | Team members, for CATALOG teams | Portal catalog, with approval for additions that grant access |
 | Tenant, production classification, approval groups and constraints | API only |
@@ -712,7 +792,8 @@ This split matters because catalog editing is usually open to many people. An ed
 
 The publisher uses its own AUTOMATION identity, limited to catalog snapshots for named tenants. It is separate from the portal's user sessions, and it is the only authority the portal holds without a user.
 
-- **Protected changes** are an owner change for a component that has production targets or whose owner is used by an access condition, a change to its application, a team's membership source, or a member added to a team that holds a role. They change who can see or approve work.
+- **Protected changes** are an owner change for a component that has production targets or whose owner is used by an access condition, a change to its application, a team's membership source, or a member added to a team that holds a role. An association change for a repository or pipeline is also protected when the resource is restricted or unclassified, has production targets, or moves to a component with a different owner team or application. Each of these changes who can see or approve work. The review shows the resulting access differences first.
+- **Mappings from the feed** never classify a resource's restriction state. An unclassified resource stays hidden until a tenant administrator classifies it (section 6).
 - **New environments** arrive UNCLASSIFIED and cannot receive writes until a tenant administrator classifies them.
 - **Removal** marks a component RETIRED. It blocks new work and never deletes provider resources or history.
 - **Rename** keeps the platform ID when the external key is unchanged. Moving to another portal requires an explicit key mapping.
@@ -734,7 +815,7 @@ Creating a service in one action is outside version 1. It spans a repository, pi
 | PATCH /task-leases/{id} | Renew a current lease with If-Match |
 | POST /tasks/{id}/submissions | Record that an external write is about to start, using the current generation |
 | POST /tasks/{id}/results | Commit a typed outcome and native execution reference using the current generation |
-| POST /lease-verifications | Let the vault confirm that a lease is current before it releases a credential |
+| POST /lease-verifications | Let the vault confirm that a lease is current before it releases a credential. The vault separately verifies the signed decision, intent token and approval assertions (section 6) |
 | GET /enrollment-sessions/{id} and POST /enrollment-sessions/{id}/completions | Let the gateway read a session and record the connected account |
 | POST /delegated-grants/{id}/state-reports | Let the vault report a failed refresh or revocation |
 | POST /resource-observations | Submit validated observations, source revisions and discovery checkpoints |
@@ -808,7 +889,7 @@ GitHub can now return a run ID from a dispatch when asked [9]. That removes the 
 
 **Observation consistency.** Record source revision, observed time and receipt time. Preserve the last successful observation during outages. Tombstone resources only after an authoritative deletion or complete authorized sweep. Suppress data when grants are revoked. Deduplicate events by source and event ID, order mutations by resource sequence and recover gaps through reconciliation. Replaying observations never creates commands.
 
-**Provider webhooks.** Treat a webhook as a hint to refresh, not as state. A receiver in the worker boundary verifies its signature, removes duplicates and requests a scoped read. SaaS providers that cannot reach a private receiver need an approved relay or polling. Scheduled sweeps run in every case, because webhooks can be lost.
+**Provider webhooks.** Treat a webhook as a hint to refresh, not as state. A receiver in the worker boundary verifies its signature, rejects a delivery whose signed timestamp is more than 5 minutes old where the provider signs one, removes duplicates by delivery ID and requests a scoped read. SaaS providers that cannot reach a private receiver need an approved relay or polling. A relay holds no provider credentials and forwards the original body and signature headers unchanged, so the private receiver verifies the provider's signature end to end. A relay can only drop, delay or repeat hints, and the sweeps below recover from all three. Scheduled sweeps run in every case, because webhooks can be lost.
 
 **First import.** Adding an instance starts discovery, not control:
 
@@ -842,7 +923,7 @@ Each contract separates mandatory from optional capabilities. An adapter claims 
 | Run status | QUEUED, RUNNING, COMPLETED, UNKNOWN |
 | Run conclusion | SUCCEEDED, FAILED, CANCELLED, TIMED_OUT, SKIPPED, UNKNOWN |
 | Key fields | Requested and actual revision, revision_match, attempt, inputs, produced artifact references |
-| Rules | A retry creates a new attempt and preserves the old one. Inputs marked sensitive are rejected; secrets belong in the provider |
+| Rules | A retry creates a new attempt and preserves the old one. Inputs marked sensitive are rejected; secrets belong in the provider. Refs and inputs follow the pipeline's `allowed_refs` and input constraints (section 6) |
 
 ### CD
 
@@ -888,7 +969,20 @@ Do not ingest state files, plan values or outputs. They can contain secrets. Inv
 | Optional | Copy between repositories; attach evidence; quarantine a version |
 | Verification result | PASSED, FAILED, INDETERMINATE |
 | Key fields | Media type, digest algorithm and value, subject, signer, trust policy revision, verified time |
-| Rules | The API returns locations, never artifact bytes. Missing evidence is INDETERMINATE, not PASSED. A result expires when its trust policy changes |
+| Rules | The API returns locations, never artifact bytes. Missing evidence is INDETERMINATE, not PASSED. A result expires when its trust policy changes. Adapters fetch evidence; the platform verifier, not the adapter, decides PASSED |
+
+### Gate inputs
+
+A release gate, approval or promotion decides on facts that workers report. A compromised adapter must not be able to satisfy a gate alone. Each fact a gate uses records its source, and the gate accepts it only as follows:
+
+| Gate input | Accepted when |
+|---|---|
+| Revision match for a run | The CI adapter reports the commit, the source control adapter confirms that the commit exists in the pipeline's repository and, where the run produces signed provenance, the provenance names the same commit. The first two come from different instances or, where one instance serves both, from different credentials |
+| Artifact digest produced by a run | The registry adapter reports the digest and signed build provenance names that digest as a subject. Without provenance, the digest is UNVERIFIED and cannot satisfy a gate that requires provenance |
+| Signature, attestation or SBOM verification | The **platform verifier** checks the original document against the trust policy. It runs in the core trust zone, separate from adapter workers, and adapters only deliver the documents. A result reported by an adapter is never trusted |
+| Deployment reached the expected digest | A CD observation and, where the gate asks for it, an independent runtime observation agree |
+
+A gate records which source supplied each input and the verifier's trust policy revision. An input that fails these checks is INDETERMINATE, and the gate fails closed.
 
 ## 13. State, security and operations
 
@@ -898,11 +992,11 @@ Do not ingest state files, plan values or outputs. They can contain secrets. Inv
 | Resources, native references and relationships | Unique scoped identities, reverse lookup and historical ownership |
 | Observations and checkpoints | Explicit authority, freshness and scan completeness |
 | Requests, operations, attempts and leases | One selected destination per child and stale result rejection |
-| Decisions and audit | Actor, tenant, inputs, routing decision, policy revision and result |
+| Decisions and audit | Actor, tenant, inputs, routing decision, policy revision and result, for allowed and denied requests. Append-only and tamper-evident |
 | Inbox, outbox and idempotency records | Atomic intent persistence and replay protection |
 | Scope claims | No overlapping claims on one instance |
 | Roles, assignments and guardrails | Versioned, within the operator ceiling and never self-granted |
-| Delegated grants | One active grant per principal, instance and mode; opaque vault reference only |
+| Delegated grants | One active grant per principal, instance and mode; one principal per instance and provider account; opaque vault reference only |
 | Approval requests and decisions | Append-only decisions bound to an action digest |
 
 ### Database constraints
@@ -917,30 +1011,40 @@ Enforce the most damaging failures in the relational store, not only in applicat
 | Compare-and-set on (task, generation) | Results from a stale lease |
 | Same transaction for resource, operation, audit and outbox | Work that runs without a record |
 | Tenant row policy on every tenant table | A missed filter leaking data |
+| Partial unique (instance, provider account) on active grants | One provider account backing two people |
+| No UPDATE or DELETE privilege on audit tables for any role | Rewriting history |
 
 ### Reference database
 
 The reference implementation targets PostgreSQL 16 or later. The schema is one database with a namespace per area: core, registry, catalog, access, delegation, inventory, ledger, events and audit. The vault is a separate store inside the worker boundary.
 
 - **Four database roles** separate API requests, operator administration, catalog imports and the worker side. The API role cannot record a provider outcome, the operator role cannot read tenant content, and the catalog importer cannot classify an environment.
-- **Tenant isolation** uses composite foreign keys and row-level security. Each API transaction sets the tenant and principal. With neither set, no rows are visible.
-- **The worker protocol** is implemented as database functions, so leases, submissions, results and recovery change state in one transaction.
+- **Tenant isolation** uses composite foreign keys and row-level security. Each API transaction sets the tenant and principal with transaction-scoped settings (`SET LOCAL` or `set_config(..., true)`), so a pooled connection never carries them into another transaction. With neither set, no rows are visible.
+- **Row-level security is forced.** Every tenant table uses `FORCE ROW LEVEL SECURITY`, no runtime role owns a table or holds `BYPASSRLS`, and a migration role that owns the schema is never used by a running service.
+- **The worker protocol** is implemented as database functions, so leases, submissions, results and recovery change state in one transaction. Functions that run as `SECURITY DEFINER` set a fixed `search_path`, qualify every object with its schema and are executable only by the worker role.
+- **Audit** is an append-only table. Each record carries a hash of the previous record in its tenant's chain. Records are also streamed to a write-once store outside the platform's administrative control, and a periodic job compares the two.
 - **Event order** comes from a single publisher that stamps positions after commit. A reader's cursor therefore cannot skip a slow transaction.
 - **Application checks remain** for policy evaluation, role ceilings, self-grants through a group or team, and binding choice. The database does not evaluate conditions or guardrails.
 
 ### Security model
 
-Authenticate callers with scoped access tokens and workers with workload identities. Enforce resource-level grants on every path, including relationship traversal, metadata, diagnostics, subscriptions and replay. Separate registration, binding administration, execution and approval rights. An instance credential is never caller-selectable. Restrict egress to operator-approved endpoints. Reject arbitrary proxy paths, methods and headers. Protect audit records and redact payloads before logging.
+Authenticate callers with short-lived scoped access tokens and workloads with mutual TLS (section 2). Enforce resource-level grants on every path, including relationship traversal, metadata, diagnostics, subscriptions and replay. Separate registration, binding administration, execution and approval rights. An instance credential is never caller-selectable. Restrict egress to operator-approved endpoints. Reject arbitrary proxy paths, methods and headers. Protect audit records and redact payloads before logging.
 
 | Threat | Control | Remaining risk |
 |---|---|---|
-| Core compromise | No provider tokens in core; vault checks each lease | An attacker can request work that active grants allow |
-| Worker compromise | Zone isolation; access tokens only; vault rate limits | Tokens in use in that zone are exposed |
-| Confused deputy | Signed task decisions; user identity where enabled; no silent service fallback | SERVICE capabilities depend on platform checks alone |
-| Role or attribute escalation | Operator ceiling, no self-grant, protected attributes | A compromised identity provider can assert false groups |
-| Grant linked to the wrong person | Single-use session and second authentication at the gateway | Shared provider accounts |
-| Direct provider change | EXCLUSIVE enforcement or drift detection | DETECTIVE reports only after the change |
-| Malicious adapter | Approved package digest, signed release, restricted egress | It holds real authority for its instances |
+| Core compromise | No provider tokens or signing key in core; vault verifies decision, intent token and approval assertions; vault anomaly limits | An attacker can use the authority of people whose unexpired intent tokens it captures while compromised |
+| Decision signer compromise | Separate service; key in HSM or KMS; signs only with a valid intent token and approvals; independent signature log | Combined with a core compromise, the same as core compromise |
+| Worker compromise | Zone isolation; access tokens only; credential injection where supported; vault rate limits | Tokens in use in that zone are exposed, including long-lived enrolled and SERVICE tokens where injection is not used. The response runbook moves the zone's enrolled grants to REAUTH_REQUIRED, rotates its service credentials and revokes tokens at providers that offer an API for it |
+| Confused deputy | Signed task decisions; user identity where enabled; no silent service fallback; `allowed_refs` and constrained inputs | SERVICE capabilities depend on platform checks alone |
+| Role or attribute escalation | Operator ceiling, no self-grant, protected attributes, protected catalog associations | A compromised identity provider can assert false groups |
+| Grant linked to the wrong person | Single-use session, step-up at the gateway, PKCE and bound `state`, account binding, one principal per provider account | An operator mapping entered wrongly by two operators |
+| Portal backend compromise | Token exchange needs the user's identity provider token | Sessions active in the portal during the compromise |
+| Stolen API token | 15-minute lifetime; no tokens in URLs; step-up for high-risk actions | Low-risk actions until expiry |
+| Malicious operator | Two-person operator actions; tenant-visible operator audit | Two colluding operators |
+| Direct provider change | EXCLUSIVE enforcement by default for production promotions and applies; drift detection elsewhere | DETECTIVE reports only after the change |
+| Forged gate facts | Independent sources per gate input; platform verifier | Collusion of every source a gate relies on |
+| Malicious adapter | Approved package digest, signed release, restricted egress, two-person approval | It holds real authority for its instances |
+| Audit tampering | Append-only table, hash chain, external write-once copy | Records not yet streamed when the store is compromised |
 | Noisy tenant | Per-tenant queues, quotas and lease fairness | Provider rate limits can still be shared |
 
 ### Starting limits
@@ -958,6 +1062,13 @@ These are proposed defaults for load testing, not measured results. Version 1 ha
 | Stale threshold for active runs and deployments | 2 minutes |
 | Stale threshold for inventory | 1 hour |
 | Retrieved log retention | 24 hours |
+| Direct log download URL | Single use, 60 seconds |
+| User API token lifetime | 15 minutes |
+| Step-up authentication maximum age | 10 minutes |
+| Worst-case offboarding delay | 5 minutes |
+| Enrolled token maximum lifetime | 90 days |
+| Emergency access maximum duration | 4 hours, reviewed within 24 hours |
+| Webhook timestamp tolerance | 5 minutes |
 | Audit retention | 13 months, subject to compliance review |
 
 ### Operations
@@ -990,7 +1101,7 @@ Version contracts, protocol and implementations independently. Negotiate the hig
 
 | Milestone | Scope | Exit test |
 |---|---|---|
-| 1. Source control and CI | GitHub and Jenkins adapters; custom roles, conditions and visibility tiers; routing, delegation, vault, ledger, index, logs; catalog feed with file publisher; thin reference UI | Kill a worker at each crash boundary with no duplicate or lost run. A user can sign in, enroll, start a run and read its log from the reference UI |
+| 1. Source control and CI | GitHub and Jenkins adapters; custom roles, conditions and visibility tiers; routing, delegation with account binding, vault, decision signer and intent tokens, mutual TLS between zones, ledger, index, logs, append-only audit; catalog feed with file publisher; thin reference UI | Kill a worker at each crash boundary with no duplicate or lost run. A user can sign in, enroll, start a run and read its log from the reference UI |
 | 2. CD and release | Argo CD and Kargo; approval inbox; both stage modes; approvals; artifact version identity | Promote to two targets with one failure and correct partial status |
 | 3. Infrastructure | Terraform Enterprise; exact-plan approval; isolated worker zone | A changed plan cannot use an earlier approval |
 | 4. Artifacts and evidence | Registry and signature adapters; evidence gates | A missing or untrusted attestation blocks a promotion |
@@ -1054,6 +1165,27 @@ Catalog changes that grant access need a decision in milestone 1, before the ful
 | One provider is down on a component page | Only its section is stale |
 | Action was available, then a grant is revoked | The write is rejected despite the earlier evaluation |
 | The same task is done from the CLI | Same result, with no portal-only endpoint |
+| Core forges a decision for a user with no current intent token | Vault refuses the credential and raises an alert |
+| Core requests a SERVICE-mode production apply without approver assertions | Decision signer and vault both refuse |
+| User enrolls a personal token that belongs to another account | `ACCOUNT_MISMATCH`; no grant is stored |
+| Second person enrolls a provider account already linked to someone | Rejected |
+| OAuth callback carries a code started by a different session | Rejected at the gateway |
+| Catalog feed moves a repository to a component owned by another team | Held as a protected change; no access changes until approved |
+| Catalog feed maps an unclassified repository | It stays hidden until a tenant administrator classifies it |
+| New production environment with no tenant choice | Promotions and applies are EXCLUSIVE |
+| CI adapter reports MATCHED but source control does not know the commit | Revision is not MATCHED; the gate fails |
+| Evidence adapter reports PASSED for a bad signature | The platform verifier's result decides; the gate fails |
+| Portal backend requests a token without a user's identity provider token | Rejected |
+| Token sent in a query string | 400; the token is not logged |
+| Log download URL reused | Second use is refused |
+| SERVICE-mode run requested on an unprotected branch for production | `REF_NOT_ALLOWED` |
+| SERVICE-mode run with a free-form string input | Rejected before a task exists |
+| Push deprovisioning signal is lost | Work stops within 5 minutes of the identity provider change |
+| One operator approves an adapter package alone | Not activated until a second operator approves |
+| Audit row changed directly in the database | Hash chain check fails and the external copy differs |
+| Pooled connection reused after a tenant request | Next transaction sees no rows until it sets its own tenant |
+| Event subscription endpoint resolves to a private address | Delivery refused |
+| Emergency access activated | Tenant administrators alerted; access ends within 4 hours; review required |
 
 ## 15. Open decisions and references
 
@@ -1063,9 +1195,11 @@ The design assumes a centrally indexed read path, one authoritative destination 
 
 | # | Question | Draft position | Needed by |
 |---|---|---|---|
-| 1 | What minimum enforcement level should operators set for production? | None; tenants choose, starting from DETECTIVE | Milestone 2 |
+| 1 | What minimum enforcement level should operators set for production? | Resolved: EXCLUSIVE for production promotions and infrastructure applies, lowered only by a two-person operator action (section 8) | — |
 | 2 | Which policy engine implements the authorization interface? | Interface and semantics fixed; engine not selected | Milestone 1 |
-| 3 | Which vault and identity provider are the reference choices? | Interfaces only; no product selected | Milestone 1 |
+| 3 | Which vault and identity provider are the reference choices? | Interfaces only; no product selected. The identity provider must support token exchange (RFC 8693), rich authorization requests (RFC 9396), `acr` and `auth_time` claims, SCIM and Shared Signals | Milestone 1 |
+| 8 | What happens with an identity provider that cannot issue digest-bound intent tokens? | A platform-run token service that the identity provider federates to, in its own trust zone. It is not the core | Milestone 1 |
+| 9 | Which providers support credential injection at the egress proxy? | Required for the reference adapters where the provider uses header authentication; spike for Jenkins and TFE | Milestone 1 |
 | 4 | Are ref-based runs acceptable for release builds? | No; require EXACT or a MATCHED result | Milestone 1 |
 | 5 | Protocol support period and license | Apache-2.0 proposed; period undecided | Before 1.0 |
 | 6 | Which portal is used? | Undecided; a file publisher stands in | Before the full portal build |

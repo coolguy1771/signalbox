@@ -21,8 +21,20 @@ what is still missing.
 
 ## Not done yet
 
-- The credential vault. Workers read credentials from files, which suits `SERVICE`
-  mode and development only. `credential.Source` is the place for a vault client.
-- Mutual TLS between services. Listeners support TLS with a server certificate.
-- Rate limits are counted per process. An installation limit belongs in the gateway.
-- Audit records for denied requests.
+The design requires each of these in milestone 1 (`docs/design.md`, section 14). The
+code does not do them yet.
+
+| Requirement | Design section | Current state |
+|---|---|---|
+| Credential vault | 2, 7 | Workers read credentials from files, which suits `SERVICE` mode and development only. `credential.Source` is the place for a vault client |
+| Decision signer with a key in an HSM or KMS | 6, "Decision signing and user intent" | Core signs decisions itself |
+| Vault checks of intent tokens and approval assertions | 6, "Decision signing and user intent" | Not started; needs the vault |
+| Mutual TLS between zones, with worker session tokens bound to the certificate | 2, "Workload authentication" | Listeners support TLS with a server certificate only |
+| Account binding at enrollment: PKCE, bound `state`, one principal per provider account | 7, "Enrollment" | Not started |
+| `allowed_refs` and constrained inputs for pipeline runs | 6, "Pipeline refs and inputs" | Not started |
+| No credentials in URLs; 15-minute user tokens | 9 | Query strings are not logged. Rejecting tokens in them and the lifetime limit are not started |
+| Authenticated or single-use log downloads with safe response headers | 9, "Logs" | Not started |
+| Audit records for denied requests | 6, "Decisions and review" | Only allowed requests are recorded |
+| Append-only, hash-chained audit with an external write-once copy | 13, "Reference database" | Not started |
+| Forced row-level security and transaction-scoped tenant settings | 13, "Reference database" | Row-level security is in place; to be checked against the new rules |
+| Installation-wide rate limits | 13, "Operations" | Counted per process. An installation limit belongs in the gateway |
