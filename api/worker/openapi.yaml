@@ -511,10 +511,12 @@ paths:
       tags:
       - Credentials
       summary: Record a connected account
-      description: 'Gateway identity only. Single use.
+      description: 'Gateway identity only. Single use. The gateway checks account binding before it stores the
+        credential. The core records the evidence and rejects a provider account that already backs another
+        principal''s active grant on the instance.
 
 
-        Problem codes: PRINCIPAL_MISMATCH, SESSION_USED, SESSION_EXPIRED.'
+        Problem codes: PRINCIPAL_MISMATCH, ACCOUNT_MISMATCH, SESSION_USED, SESSION_EXPIRED.'
       security:
       - workload_token:
         - gateway
@@ -741,6 +743,26 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    AccountBinding:
+      type: object
+      required:
+      - method
+      - matched_value
+      properties:
+        method:
+          type: string
+          enum:
+          - FEDERATED_SUBJECT
+          - VERIFIED_EMAIL
+          - OPERATOR_MAPPING
+          description: The instance's account_binding method that the gateway applied.
+        matched_value:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: The identity provider subject, verified email or mapping ID that matched the principal.
+      additionalProperties: false
+      description: Evidence that the provider account belongs to the authenticated principal.
     BasicFields:
       type: object
       properties:
@@ -1066,6 +1088,7 @@ components:
       - provider_account_name
       - provider_scopes
       - vault_ref
+      - account_binding
       properties:
         authenticated_principal_id:
           type: string
@@ -1093,6 +1116,8 @@ components:
         vault_ref:
           type: string
           maxLength: 1024
+        account_binding:
+          $ref: '#/components/schemas/AccountBinding'
         expires_at:
           type: string
           format: date-time

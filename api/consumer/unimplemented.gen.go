@@ -125,6 +125,11 @@ func (Unimplemented) GetLogRetrieval(context.Context, GetLogRetrievalRequestObje
 	return nil, ErrNotImplemented
 }
 
+// GetLogRetrievalContent returns ErrNotImplemented.
+func (Unimplemented) GetLogRetrievalContent(context.Context, GetLogRetrievalContentRequestObject) (GetLogRetrievalContentResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 // ListOperations returns ErrNotImplemented.
 func (Unimplemented) ListOperations(context.Context, ListOperationsRequestObject) (ListOperationsResponseObject, error) {
 	return nil, ErrNotImplemented
