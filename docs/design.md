@@ -351,7 +351,7 @@ A tenant administrator can make a team lead an application administrator. That p
 - **No self-grant.** An administrator cannot change their own effective access. Another administrator must do it.
 - **Separation of duties.** Policy can forbid combinations, such as managing a component's binding and approving its production release. The approval engine also blocks approving one's own request.
 - **Guardrails** come from the operator for every tenant or from a tenant for itself. A tenant cannot weaken an operator guardrail.
-- **Temporary elevation** creates an assignment with a reason, approval and mandatory expiry. Until the approval engine exists, the approval is a protected change (section 14).
+- **Temporary elevation** creates an assignment with a reason, approval and mandatory expiry. Until the approval engine exists, the approval is a protected change as defined for milestone 1 (section 14).
 - **Recovery** of a tenant with no remaining administrator is an audited operator action.
 
 ### Containing provider privilege
