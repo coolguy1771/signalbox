@@ -34,6 +34,11 @@ The core owns global identity, routing, authorization, operation tracking and a 
 | Component catalog | Authoritative in the portal's catalog | The API imports a validated copy and protects security-sensitive fields |
 | Portal product | Undecided | The catalog feed and portal contract are product-neutral |
 | Service creation | Outside version 1 | Version 1 starts from existing services |
+| Caller identity | Platform-issued tokens bound to one tenant or to installation authority | The identity provider proves who signed in, and the platform decides what the caller may act on |
+| Credential gateway | One gateway and one vault per worker zone | Enrollment completes inside the zone, and the core keeps only references |
+| Service principals | Created by the installation operator inside one tenant | Automation uses the same role model and can never enroll or approve |
+| Tenants | Created by the installation operator with a first administrator | Someone is responsible for a tenant's access from its first day |
+| Instance retirement and migration | Retirement is an instance state and migration is an operator-run operation | History survives both, and nothing moves silently |
 
 ### Tenancy
 
@@ -63,7 +68,9 @@ flowchart TB
   WorkerAPI --> Ledger
   Workers -->|Observations| Ingest[Observation API]
   Ingest --> Index
-  Users[User browser] -->|Private enrollment| Vault[(Credential vault)]
+  Users[User browser] -->|Private enrollment| Gateway[Credential gateway]
+  Gateway -->|Session and completion| WorkerAPI
+  Gateway -->|Store credential| Vault[(Credential vault)]
   Workers -->|Short-lived provider credential| Vault
   Hooks[Provider webhooks] -->|Refresh hints| Workers
   Workers --> SCM[SCM instances]
@@ -143,7 +150,7 @@ A manifest states what the software can do. Instance configuration can only narr
 | Infrastructure | /infrastructure-requests, /infrastructure-plans, /infrastructure-applies, /infrastructure-resources | Requested intent, execution scope, exact plan and state owner. TFE |
 | Observability | /monitored-services, /slos, /incidents, /metric-queries | Time-bounded observations, coverage and source. Datadog, Prometheus |
 | Identity and placement | /teams, /applications, /components, /environments, /relationships, /component-summaries, /catalog-sources, /catalog-snapshots, /roles, /role-assignments, /guardrails, /access-evaluations, /access-reviews | Ownership, target context and typed relationships |
-| Platform | /operations, /approval-requests, /protected-changes, /delegated-grants, /enrollment-sessions, /provider-instances, /provider-bindings, /scope-claims, /action-evaluations, /search-results, /events, /event-streams, /event-subscriptions | Execution, approval, delegation, discovery, provenance and administration |
+| Platform | /operations, /approval-requests, /protected-changes, /delegated-grants, /enrollment-sessions, /tenants, /service-principals, /provider-instances, /provider-bindings, /resource-migrations, /scope-claims, /action-evaluations, /search-results, /events, /event-streams, /event-subscriptions | Execution, approval, delegation, discovery, provenance and administration |
 
 Use small domain specifications with a composed reference. A provider's native fields are mapped to typed common fields, preserved as authorized namespaced extensions or omitted. Unsupported values map to UNKNOWN with the original status available for diagnostics. A CI run may be COMPLETED with a FAILED conclusion. Deployment health, synchronization and runtime identity each have their own status.
 
@@ -226,6 +233,20 @@ Use tenant + kind + platform ID as the primary resource key. A native identity i
 If two providers reference the same content, store one authorized content identity and distinct locations. Signature, SBOM, provenance and finding records link to exact subjects. Preserve the original signed representation. Keep verification results separate from an uploaded document. A digest match across tenants never conveys access.
 
 Migration requires an explicit operation. Freeze new mutations, resolve outstanding work, verify destination identity and capability, switch ownership with an expected revision and preserve historical links. A genuinely new resource gets a new ID and a successor relationship. Retiring an instance blocks new placement and retains historical references.
+
+### Retirement and migration
+
+**Retirement.** An operator retires an instance through `PATCH /provider-instances/{id}` with the expected revision. A retired instance accepts no new bindings, scope claims or worker sessions. Work queued for it is cancelled before submission, and reconciling work finishes first. Its resources, observations and historical references stay, so audit records and gates that depend on earlier results keep working. Retirement can be undone while the instance's scope claims remain.
+
+**Migration.** Moving resources between instances is an installation operation, because it changes who owns native objects across every tenant.
+
+1. An operator creates a migration with `POST /resource-migrations`, naming the source and destination instances, a kind and a native scope. The destination must be approved, compatible and free of an overlapping scope claim.
+2. The core freezes new mutations on the affected resources and waits for their outstanding work to end or expire.
+3. The core verifies that each resource exists on the destination with the expected native identity and that the destination's manifest covers its capabilities. A resource that cannot be verified stays on the source and is reported.
+4. The core switches the owning instance with an expected revision and records the previous owner, so historical links survive.
+5. A resource that is genuinely new on the destination receives a new platform ID and a successor relationship.
+
+Each phase records its progress. An operator can stop a migration before the switch with no effect, and `GET /resource-migrations/{id}` reports the counts and the resources that stayed behind. Migration is outside milestone 1 (section 14).
 
 ## 6. Authorization
 
@@ -330,7 +351,7 @@ A tenant administrator can make a team lead an application administrator. That p
 - **No self-grant.** An administrator cannot change their own effective access. Another administrator must do it.
 - **Separation of duties.** Policy can forbid combinations, such as managing a component's binding and approving its production release. The approval engine also blocks approving one's own request.
 - **Guardrails** come from the operator for every tenant or from a tenant for itself. A tenant cannot weaken an operator guardrail.
-- **Temporary elevation** creates an assignment with a reason, approval and mandatory expiry.
+- **Temporary elevation** creates an assignment with a reason, approval and mandatory expiry. Until the approval engine exists, the approval is a protected change as defined for milestone 1 (section 14).
 - **Recovery** of a tenant with no remaining administrator is an audited operator action.
 
 ### Containing provider privilege
@@ -431,7 +452,7 @@ Enrolled tokens are the weakest mode. They are long-lived, often broad and enter
 
 1. A write needs a grant that does not exist. The API returns 403 with code `DELEGATION_REQUIRED` and the instance ID. It creates no operation and no enrollment session.
 2. The client calls `POST /enrollment-sessions`. The core creates a single-use session and returns its `enrollment_url`. The session is bound to the tenant, principal, instance and expiry.
-3. The user's browser opens the credential gateway in the worker boundary. The gateway authenticates the user again and verifies that they match the session. This prevents one user from completing another user's enrollment.
+3. The user's browser opens the credential gateway in the worker boundary. The gateway authenticates the user again and verifies that they match the session. This prevents one user from completing another user's enrollment (section 11).
 4. The user authorizes the provider or enrolls a token. The callback terminates at the gateway, never at the core.
 5. The gateway asks the provider which account the credential belongs to and stores it in the vault.
 6. The core records the grant: principal, instance, provider account, mode, scopes, state and an opaque vault reference.
@@ -741,6 +762,40 @@ Creating a service in one action is outside version 1. It spans a repository, pi
 
 Adapters can publish only authorized kinds and instances. Workers obtain credentials locally. Replica selection can use least-loaded eligible worker or pull-based leasing. Workers processing general builds receive no infrastructure authority.
 
+### Vault protocol
+
+The vault is a private service inside each worker zone. A zone's vault holds credentials only for the instances assigned to that zone, so a compromised zone exposes nothing else. The core never calls the vault and stores only the opaque reference of each credential.
+
+| Endpoint | Caller | Responsibility |
+|---|---|---|
+| POST /credentials | Credential gateway | Store a credential for the grant the core just recorded and return its opaque reference |
+| POST /credentials/releases | Worker | Check the lease, task, instance, grant and remaining lease time, then return one short-lived access token |
+
+- A release presents the worker's workload token, the task decision and the lease. The vault confirms the lease through `POST /lease-verifications` before it releases anything.
+- An access token is short-lived and bound to the task. Refresh tokens never leave the vault.
+- A release that finds an expired access token takes a per-grant lock, refreshes, stores the new pair durably and then returns a token. A second worker for the same grant waits on the lock (section 7).
+- A failed refresh or a provider rejection becomes a grant state report to the core through `POST /delegated-grants/{id}/state-reports`.
+- A release for a grant that is not ACTIVE is refused, and the vault deletes the credential.
+- The vault accepts calls only from workload tokens whose zone matches and whose role is WORKER or GATEWAY.
+
+### Credential gateway
+
+The credential gateway completes enrollment from a browser. It runs once in each worker zone and needs no public listener. An operator registers each zone's gateway address, and `enrollment_url` points there.
+
+| Route | Purpose |
+|---|---|
+| GET /enrollments/{session_id} | Read the session from the core, then sign the user in again |
+| GET /enrollments/{session_id}/authorization | Start the provider's authorization flow for USER_OAUTH and USER_OIDC |
+| POST /enrollments/{session_id}/token | Accept a personal token for USER_ENROLLED_TOKEN |
+| POST /enrollments/{session_id}/callback | Receive the provider's authorization response |
+
+- The gateway is a client of the platform sign-in. It requires a fresh authentication and compares the resulting principal with the session's principal. A mismatch is refused and audited.
+- A session is single-use. A failed enrollment needs a new session.
+- The provider's authorization response carries a state value bound to the session, so a callback for one session cannot complete another.
+- The return address comes from the operator allowlist registered for the zone.
+- A personal token is submitted once over HTTPS, written straight to the vault and never logged. The gateway asks the provider which account it belongs to before storing it.
+- After the credential is stored, the gateway posts the connected account to `POST /enrollment-sessions/{id}/completions`, and the core records the grant.
+
 ### Operation and resource status
 
 An operation tracks a command. A resource tracks the thing the command affected. An operation succeeds when the provider has accepted the command and the native reference is recorded. A build that later fails leaves its operation SUCCEEDED and its run COMPLETED with conclusion FAILED.
@@ -904,6 +959,7 @@ Do not ingest state files, plan values or outputs. They can contain secrets. Inv
 | Roles, assignments and guardrails | Versioned, within the operator ceiling and never self-granted |
 | Delegated grants | One active grant per principal, instance and mode; opaque vault reference only |
 | Approval requests and decisions | Append-only decisions bound to an action digest |
+| Tenants, principals and service principals | A recorded first administrator for each tenant, and service principal secrets held only as digests |
 
 ### Database constraints
 
@@ -928,6 +984,52 @@ The reference implementation targets PostgreSQL 16 or later. The schema is one d
 - **Event order** comes from a single publisher that stamps positions after commit. A reader's cursor therefore cannot skip a slow transaction.
 - **Application checks remain** for policy evaluation, role ceilings, self-grants through a group or team, and binding choice. The database does not evaluate conditions or guardrails.
 
+### Caller identity
+
+The platform issues its own access tokens. The identity provider proves who signed in. It does not decide what that caller may act on, and the API accepts no identity provider token directly.
+
+| Claim | Meaning |
+|---|---|
+| `iss`, `aud` | The platform, and the audience. The audience is the resource API or the worker API, and a token for one is invalid at the other |
+| `sub` | The principal ID assigned by the platform |
+| `tenant_id` | The one tenant. Present on a tenant token and absent on an installation token |
+| `installation` | `true` on an installation token and absent otherwise. Exactly one of `tenant_id` and `installation` is present |
+| `client_id` | The acting client, such as the portal or a CLI. Audit records it beside the principal |
+| `groups` | The identity provider groups of the person at sign-in, for audit and diagnostics |
+| `auth_time`, `acr` | When and how strongly the person last authenticated |
+| `exp`, `jti` | The expiry and a unique token ID |
+
+**Exchange.** The portal backend and a CLI sign the person in through the organization's identity provider. The platform's token endpoint completes the sign-in and lists the tenants that person belongs to. The caller selects one, and the exchange returns a token bound to it. A request never carries a tenant, and switching tenant means a new exchange (section 10).
+
+**Revocation.** Tokens last 10 minutes. Expiry alone cannot meet the 60-second revocation target, so the platform keeps a revocation list of disabled principals, revoked service principals and suspended tenants, and checks it on every request.
+
+**Group membership.** The platform holds each principal's current groups. Sign-in refreshes them, an identity provider change updates them at once and a periodic resync covers a lost change. A role condition reads that record and never the `groups` claim, which is a snapshot for audit.
+
+**Workload tokens.** Workers, the vault and the gateway authenticate with the same token format and a different audience. `worker_zone` names one zone and `workload_role` is WORKER, VAULT or GATEWAY. A task decision's `aud` is the worker zone, so a decision is valid in one zone only. How a workload first proves its identity is open decision 8.
+
+### Signing keys
+
+The core signs access tokens and task decisions. It publishes its public keys at a JWKS endpoint, and workers, the vault and the gateway fetch them at startup and refresh them hourly. Keys rotate every 90 days. During rotation the previous key stays published for 24 hours, which exceeds every lifetime the core signs. A compromised key is removed from the published set at once, and the audit records the removal. Provider webhook signatures are verified with the provider's own key, which is held in the worker zone and never in the core.
+
+### Service principals
+
+Automation authenticates as a service principal. It uses the same tokens, roles, conditions and guardrails as a person, with three differences: it cannot enroll or hold a delegated grant, it cannot hold approval permissions (section 6), and it cannot sign in through the identity provider.
+
+- An installation operator creates a service principal with `POST /service-principals`, naming an owner, one tenant and an optional expiry. Every service principal is bound to one tenant, and `installation` is never issued to one.
+- The platform issues one secret at creation, shows it once and stores only its digest. A service principal exchanges its secret for an access token at the platform's token endpoint.
+- `POST /service-principals/{id}/credential-rotations` creates a new secret, and the old one stops working after 24 hours. `POST /service-principals/{id}/revocations` ends the principal at once.
+- Roles come only from assignments, which a tenant administrator grants like any other principal. The operator who created the service principal holds no authority over it beyond revocation, and the audit records both.
+- The catalog publisher for milestone 1 is a service principal limited to catalog snapshots for named tenants (section 10).
+
+### Tenants
+
+The installation operator creates and suspends tenants. Tenant content stays with tenant tokens.
+
+- `POST /tenants` creates a tenant and names its first tenant administrator in the same request.
+- **Recovery.** When a tenant has no remaining administrator, an operator adds one with `POST /tenants/{id}/administrators`. The request needs a reason, and the audit record names the operator and the new administrator. The operator still cannot read tenant content.
+- **Suspension.** `PATCH /tenants/{id}` suspends a tenant. Suspension rejects every write and keeps reads for audit, and it takes effect within 60 seconds like a revocation. The same operation restores a tenant.
+- Version 1 does not delete a tenant. Its history remains, because operations, approvals and audit refer to it.
+
 ### Security model
 
 Authenticate callers with scoped access tokens and workers with workload identities. Enforce resource-level grants on every path, including relationship traversal, metadata, diagnostics, subscriptions and replay. Separate registration, binding administration, execution and approval rights. An instance credential is never caller-selectable. Restrict egress to operator-approved endpoints. Reject arbitrary proxy paths, methods and headers. Protect audit records and redact payloads before logging.
@@ -942,6 +1044,7 @@ Authenticate callers with scoped access tokens and workers with workload identit
 | Direct provider change | EXCLUSIVE enforcement or drift detection | DETECTIVE reports only after the change |
 | Malicious adapter | Approved package digest, signed release, restricted egress | It holds real authority for its instances |
 | Noisy tenant | Per-tenant queues, quotas and lease fairness | Provider rate limits can still be shared |
+| Stolen access token | 10-minute lifetime, revocation list and audience separation | Use within its lifetime, bounded by the victim's roles |
 
 ### Starting limits
 
@@ -959,6 +1062,9 @@ These are proposed defaults for load testing, not measured results. Version 1 ha
 | Stale threshold for inventory | 1 hour |
 | Retrieved log retention | 24 hours |
 | Audit retention | 13 months, subject to compliance review |
+| Access token lifetime | 10 minutes |
+| Service principal credential rotation overlap | 24 hours |
+| Signing key rotation | 90 days, with the previous key published for 24 hours |
 
 ### Operations
 
@@ -1007,8 +1113,11 @@ The milestone 1 OpenAPI documents and the AsyncAPI event stream are the normativ
 | `/approval-requests` | Arrives with promotions in milestone 2 |
 | Event subscriptions | The portal uses the feed and event streams |
 | Access reviews | Assignments and evaluations come first |
+| `/resource-migrations` | No instance changes hands in the exit test |
 
-Catalog changes that grant access need a decision in milestone 1, before the full approval engine exists. `/protected-changes` covers them with a single decision from one authorized administrator. It uses the same digest and staleness rules, so it can later move onto the approval engine.
+Catalog changes that grant access need a decision in milestone 1, before the full approval engine exists. `/protected-changes` covers them with a single decision from one authorized administrator. It uses the same digest and staleness rules, so it can later move onto the approval engine. Temporary elevation uses the same decision (section 6).
+
+Tenant creation and service principals are part of milestone 1, because every exit test needs a tenant and the file publisher is a service principal.
 
 ### Acceptance criteria
 
@@ -1054,6 +1163,12 @@ Catalog changes that grant access need a decision in milestone 1, before the ful
 | One provider is down on a component page | Only its section is stale |
 | Action was available, then a grant is revoked | The write is rejected despite the earlier evaluation |
 | The same task is done from the CLI | Same result, with no portal-only endpoint |
+| A token carries a tenant and installation authority | Rejected before any evaluation |
+| A person is removed from an identity provider group | Assignments that depend on it stop applying within 60 seconds |
+| Two workers release one expired grant at once | One refresh reaches the provider and both receive a token |
+| A different person opens an enrollment URL | Refused, and no credential is stored |
+| A service principal tries to enroll or approve | Rejected |
+| An operator retires an instance | New placement is rejected and earlier results still satisfy gates |
 
 ## 15. Open decisions and references
 
@@ -1065,11 +1180,12 @@ The design assumes a centrally indexed read path, one authoritative destination 
 |---|---|---|---|
 | 1 | What minimum enforcement level should operators set for production? | None; tenants choose, starting from DETECTIVE | Milestone 2 |
 | 2 | Which policy engine implements the authorization interface? | Interface and semantics fixed; engine not selected | Milestone 1 |
-| 3 | Which vault and identity provider are the reference choices? | Interfaces only; no product selected | Milestone 1 |
+| 3 | Which vault and identity provider are the reference choices? | Interfaces fixed in this document; no product selected | Milestone 1 |
 | 4 | Are ref-based runs acceptable for release builds? | No; require EXACT or a MATCHED result | Milestone 1 |
 | 5 | Protocol support period and license | Apache-2.0 proposed; period undecided | Before 1.0 |
 | 6 | Which portal is used? | Undecided; a file publisher stands in | Before the full portal build |
 | 7 | When should API-owned service creation be designed? | After version 1 | After milestone 4 |
+| 8 | How does a workload prove its identity before it receives a token? | Mutual TLS with a certificate issued per zone; not yet built | Milestone 1 |
 
 ### Provider facts cited
 
@@ -1092,4 +1208,5 @@ The design assumes a centrally indexed read path, one authoritative destination 
 - [Stripe API](https://docs.stripe.com/api), [idempotency](https://docs.stripe.com/api/idempotent_requests) and [pagination](https://docs.stripe.com/api/pagination)
 - [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html), [OpenAPI 3.2](https://spec.openapis.org/oas/v3.2.0.html) and [AsyncAPI 3.1](https://www.asyncapi.com/docs/reference/specification/v3.1.0)
 - [CloudEvents](https://github.com/cloudevents/spec) and [CDEvents](https://cdevents.dev/)
+- [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html), [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519.html) and [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517.html)
 - [in-toto](https://github.com/in-toto/attestation), [SLSA provenance](https://slsa.dev/spec/v1.2/build-provenance) and [OCI distribution](https://github.com/opencontainers/distribution-spec)
